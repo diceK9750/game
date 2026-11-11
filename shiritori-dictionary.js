@@ -194,7 +194,7 @@
     add(page, add(E('div','sh-dict-header'),title,back), progress, notice, warning, retry,
       E('p','','自分でつないだ読み方が絵ごとに登録されます。CPUの回答・一覧を見るだけでは登録されません。未発見の読みは「？？？」です。'),
       add(E('div','sh-actions'),challenge,filter),quiz,list);
-    function picture(c) { const custom=['daruma','top','ramune','zucchini','medaka','snow_crab','blocks','parsley','mushroom','paint'].includes(c.id); const icon=E('span',`sh-dict-icon${c.id==='daruma'?' sh-daruma':''}${custom?` sh-art-${c.id}`:''}`,custom?'':c.icon); icon.setAttribute('aria-hidden','true'); return icon; }
+    function picture(c, label = false) { const custom=['daruma','top','ramune','zucchini','medaka','snow_crab','blocks','parsley','mushroom','paint'].includes(c.id); const icon=E('span',`sh-dict-icon${c.id==='daruma'?' sh-daruma':''}${custom?` sh-art-${c.id}`:''}`,custom?'':c.icon); if (label) { icon.setAttribute('role','img'); icon.setAttribute('aria-label',`絵 ${c.words[0]}`); } else icon.setAttribute('aria-hidden','true'); return icon; }
     function newChallenge() {
       pending=collection.challenge(); solved=false; quiz.hidden=false; next.hidden=true; answer.textContent='';
       if (!pending) { question.textContent='全読み方コンプリート！'; choices.replaceChildren(); return; }
@@ -224,7 +224,7 @@
       list.replaceChildren(...collection.cards.filter(c=>!onlyMissing||c.words.some(w=>!collection.has(c.id,w))).map(c=>{
         const known=c.words.filter(w=>collection.has(c.id,w)).length;
         const row=E('article','sh-dict-entry'); row.dataset.complete=String(known===c.words.length);
-        return add(row,add(E('div','sh-dict-picture'),picture(c),E('strong','',`${known}/${c.words.length}${known===c.words.length?' ★':''}`)),
+        return add(row,add(E('div','sh-dict-picture'),picture(c,true),E('strong','',`${known}/${c.words.length}${known===c.words.length?' ★':''}`)),
           add(E('ul'),...c.words.map(w=>E('li',collection.has(c.id,w)?'sh-found':'sh-undiscovered',collection.has(c.id,w)?w:'？？？'))));
       }));
     }

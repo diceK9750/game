@@ -688,3 +688,42 @@ test('dictionary retries a temporarily unavailable localStorage getter without l
   assert.equal(reloaded.has('cat','ねこ'),true);
   assert.equal(reloaded.has('dog','いぬ'),true);
 });
+
+
+test('dictionary list exposes picture names without revealing undiscovered list entries or changing records',()=>{
+  const {window,storage,data}=harness(),key='number-rush.shiritori.dictionary.v1';
+  data.set(key,JSON.stringify({version:1,found:['apple:くだもの','retired:よみ'],future:'keep'}));
+  window.localStorage=storage;
+  const E=(tag,cls='',text='')=>({tagName:tag.toUpperCase(),className:cls,textContent:text,
+    hidden:false,children:[],dataset:{},attributes:{},
+    setAttribute(k,v){this.attributes[k]=v;},getAttribute(k){return this.attributes[k];},
+    addEventListener(type,fn){(this.events||(this.events={}))[type]=fn;},
+    click(){this.events?.click?.();},focus(){},replaceChildren(...children){this.children=children;}});
+  const add=(parent,...children)=>{parent.children.push(...children);return parent;};
+  const dict=window.createShiritoriDictionary({E,add,onClose(){}});
+  dict.collection.configure([{id:'apple',icon:'🍎',words:['りんご','くだもの','フルーツ']},
+    {id:'daruma',icon:'🔴',words:['だるま','おきもの']}]);
+  dict.open();
+  const before=JSON.stringify([...data]);
+  const descendants=(n)=>[n,...n.children.flatMap(descendants)];
+  const nodes=()=>descendants(dict.page);
+  const rows=nodes().filter(n=>n.className==='sh-dict-entry');
+  assert.equal(rows.length,2);
+  for(const [row,name] of [[rows[0],'りんご'],[rows[1],'だるま']]) {
+    const icon=descendants(row).find(n=>n.className.includes('sh-dict-icon'));
+    assert.equal(icon.getAttribute('role'),'img');
+    assert.equal(icon.getAttribute('aria-label'),`絵 ${name}`);
+    assert.notEqual(icon.getAttribute('aria-hidden'),'true');
+  }
+  assert.deepEqual(descendants(rows[0]).filter(n=>n.tagName==='LI').map(n=>n.textContent),['？？？','くだもの','？？？']);
+  assert.deepEqual(descendants(rows[1]).filter(n=>n.tagName==='LI').map(n=>n.textContent),['？？？','？？？']);
+  assert.equal(dict.collection.count,1);
+  nodes().find(n=>n.textContent==='発見チャレンジ').click();
+  const choices=nodes().filter(n=>n.className==='sh-dict-choice');
+  assert.ok(choices.length>0);
+  for(const choice of choices) {
+    assert.match(choice.getAttribute('aria-label'),/^チャレンジの絵 /);
+    assert.equal(descendants(choice).find(n=>n.className.includes('sh-dict-icon')).getAttribute('aria-hidden'),'true');
+  }
+  assert.equal(JSON.stringify([...data]),before,'viewing the list and challenge must not write saved discoveries');
+});
