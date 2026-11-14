@@ -1,10 +1,9 @@
 # 連鎖ボイス
 
-ゲーム専用のオリジナルの台詞を Windows System.Speech で合成した PCM WAV。
-現行版 `cute-v2/`: プレイヤーは Microsoft Sayaka、CPUは Microsoft Ayumi。既存作品の声の模倣・切り抜きではありません。
-プレイヤーは基準ピッチを18〜22%上げ、語尾をさらに8%上げる明るい調整。CPUは10〜14%、語尾は4%と控えめにして声の違いを残しています。SSMLで話速と語尾を別々に指定し、音声全体の単純な早回しはしていません。合成エンジンによって指定の反映度は異なります。
+ゲーム専用のオリジナルの台詞をニューラル音声合成（`ja-JP-NanamiNeural`）で合成した 22050Hz / 16-bit モノラル PCM WAV。
+現行版 `cute-v2/`: プレイヤー（リン）は高めのピッチ調整（`+12〜+20Hz`）と明るい声質調整（`timbre_ratio=1.030`）、CPU（ルナ）は落ち着いた低め調整（`-14〜-8Hz`、`timbre_ratio=0.965`）で声色を差別化しています。既存作品の声の模倣・切り抜きではありません。
 旧版は直下に保持。再生成は現行版のみ更新します。
-再生成: Windows PowerShell / PowerShell の `tools/build_chain_voices.ps1`（該当音声がインストールされている環境）。
+再生成: `python tools/build_chain_voices_neural.py`（従来版スクリプト `tools/build_chain_voices.ps1` も参照用に保持）。
 
 | 連鎖 | プレイヤー | CPU |
 |---|---|---|
