@@ -152,9 +152,17 @@ class TimedChainTests(unittest.TestCase):
             self.assertEqual(g.snapshot()['chain']['you']['tier'], 3)
             g.command('card', 9)  # Requires あ, not か: a real miss.
             self.assertEqual(g.snapshot()['chain']['you']['tier'], 0)
-            for index in range(8, 12):
+            if mode == 'battle':
+                self.assertEqual(g.turn, 'cpu')
+                g.rng.random = lambda: 1.0
+                now[0] = g.cpu_due
+                g.update()
+                self.assertEqual(g.turn, 'you')
+            for _ in range(4):
+                if g.phase != 'playing':
+                    break
                 now[0] += .1
-                g.command('card', index)
+                g.command('card', g.moves()[0][0])
             self.assertEqual(g.phase, 'finished')
             self.assertTrue(g.snapshot()['perfect'])
 

@@ -1343,16 +1343,23 @@ class ShiritoriRound:
                 if move is not None:
                     self.take(*move)
                 else:
-                    self.chain.miss('you')
-                    self.combo_owner = None
+                    in_battle_combo = self.mode == "battle" and self.combo_owner == "you"
                     self.mistakes += 1
                     self.miss_card = value
                     self.miss_until = self.clock() + MISS_OUTLINE_SECONDS
-                    if self.mode != "solo":
-                        self.deadline -= 3
-                    self.message = f"この絵は「{self.required}」につながらないよ（使用済み・ん終わりも不可）。" + (" 選び直そう。" if self.mode == "solo" else " −3秒")
-                    self.revision += 1
-                    self.update()
+                    if in_battle_combo:
+                        self.handoff()
+                        if self.phase == "playing":
+                            self.message = (f"この絵は「{self.required}」につながらないよ。"
+                                            + ("COUNTER! ルナが反撃します！" if self.counter_active else "連鎖終了、ルナの番。"))
+                    else:
+                        self.chain.miss('you')
+                        self.combo_owner = None
+                        if self.mode != "solo":
+                            self.deadline -= 3
+                        self.message = f"この絵は「{self.required}」につながらないよ（使用済み・ん終わりも不可）。" + (" 選び直そう。" if self.mode == "solo" else " −3秒")
+                        self.revision += 1
+                        self.update()
             elif action == "hint" and self.moves():
                 if self.hint_repeatable():
                     # Re-show the paid hint without searching or charging again.

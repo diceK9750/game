@@ -1097,6 +1097,12 @@ test('polite live region announces durable miss guidance; visual status stays no
     message: '「り」から始まる絵をさがそう。'});
   assert.doesNotMatch(live.textContent, /ちがう絵/);
   assert.match(live.textContent, /次は「り」/);
+  // Combo miss hands off to CPU: keep brief miss cue without "すぐ押し直そう".
+  view.update({...state, turn: 'cpu', required: 'り', completed: 3, mistakes: 2, miss_card: 3,
+    message: 'この絵は「り」につながらないよ。連鎖終了、ルナの番。'});
+  assert.match(live.textContent, /ルナの番/);
+  assert.match(live.textContent, /ちがう絵！/);
+  assert.doesNotMatch(live.textContent, /すぐ押し直そう/);
 });
 
 test('battle turn changes are announced once without changing solo or paused results', () => {
@@ -1591,6 +1597,7 @@ test('shiritori solo help/pause omits phantom rival/CPU; battle keeps them (#111
   const battleGuide = [...guidePs()].map(p => p.textContent).join('\n');
   assert.match(battleGuide, /連鎖ゲージが残る間は同じ側が続けて回答/, 'battle help explains repeated turns');
   assert.match(battleGuide, /ゲージが切れると相手の番/, 'battle help explains handoff');
+  assert.match(battleGuide, /連鎖中の誤答でも手番交代/, 'battle help explains combo miss handoff');
   assert.match(battleGuide, /両者共通/, 'battle help keeps shared-stock clause');
   assert.match(battleGuide, /CPUも同じ条件で連鎖/, 'battle help keeps CPU chain clause');
   assert.match(battleGuide, /4連鎖後、次のCPUターンだけ強化/);

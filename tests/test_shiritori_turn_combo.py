@@ -69,28 +69,83 @@ class BattleTurnComboTests(unittest.TestCase):
         self.assertEqual(self.game.turn, 'cpu')
         self.assertIsNone(self.game.winner)
 
-    def test_wrong_card_breaks_combo_and_preserves_minus_three_rule(self):
-        self.player_hit()
+    def test_wrong_card_in_ordinary_turn_preserves_minus_three_and_timeout(self):
         self.now[0] += 1
         wrong = next(i for i in range(len(self.game.cards))
                      if i not in self.game.used and i not in {m[0] for m in self.game.moves()})
         self.game.command('card', wrong)
         self.assertEqual(self.game.mistakes, 1)
+        self.assertEqual(self.game.phase, 'playing')
         self.assertEqual(self.game.turn, 'you')
         self.assertIsNone(self.game.combo_owner)
-        self.assertEqual(self.game.chain.players['you']['count'], 0)
         self.assertAlmostEqual(self.game.deadline, 17.0)
         self.player_hit()
         self.assertEqual(self.game.chain.players['you']['count'], 1)
 
         self.game.start()
-        self.now[0] += self.game.limit - 0.5
-        self.player_hit(0)
-        self.now[0] += 1
+        self.now[0] += self.game.limit - 2.0
         wrong = next(i for i in range(len(self.game.cards))
                      if i not in self.game.used and i not in {m[0] for m in self.game.moves()})
         self.game.command('card', wrong)
+        self.assertEqual(self.game.phase, 'finished')
         self.assertEqual(self.game.winner, 'cpu')
+
+    def test_wrong_card_during_combo_hands_off_regardless_of_remaining_time(self):
+        cases = (
+            ('plenty_remaining', 1.0, 1.0),
+            ('below_three_remaining', self.game.limit - 2.5, 1.0),
+            ('ordinary_deadline_already_expired', self.game.limit - 0.5, 1.0),
+        )
+        for label, hit_at, wait_before_miss in cases:
+            with self.subTest(case=label):
+                self.game.start()
+                self.game.rng.random = lambda: 1.0
+                self.now[0] += hit_at
+                self.player_hit(0)
+                self.assertEqual(self.game.combo_owner, 'you')
+                self.now[0] += wait_before_miss
+                wrong = next(i for i in range(len(self.game.cards))
+                             if i not in self.game.used and i not in {m[0] for m in self.game.moves()})
+                self.game.command('card', wrong)
+                self.assertEqual(self.game.mistakes, 1)
+                self.assertEqual(self.game.phase, 'playing')
+                self.assertIsNone(self.game.winner)
+                self.assertEqual(self.game.turn, 'cpu')
+                self.assertIsNone(self.game.combo_owner)
+                self.assertEqual(self.game.chain.players['you']['count'], 0)
+                self.assertEqual(self.game.chain.players['you']['best'], 1)
+                self.assertEqual(self.game.miss_card, wrong)
+                self.assertEqual(self.game.snapshot()['miss_card'], wrong)
+                self.assertAlmostEqual(self.game.cpu_due - self.now[0], 2.2)
+
+                self.now[0] = self.game.cpu_due
+                self.game.update()
+                self.assertEqual(self.game.turn, 'you')
+                self.assertIsNone(self.game.miss_card)
+                self.assertIsNone(self.game.combo_owner)
+                self.assertAlmostEqual(self.game.remaining(), self.game.limit)
+                wrong2 = next(i for i in range(len(self.game.cards))
+                              if i not in self.game.used and i not in {m[0] for m in self.game.moves()})
+                self.game.command('card', wrong2)
+                self.assertEqual(self.game.turn, 'you')
+                self.assertAlmostEqual(self.game.remaining(), self.game.limit - 3.0)
+
+    def test_wrong_card_during_four_combo_activates_counter_handoff(self):
+        self.game = ShiritoriRound(total=12, mode='battle', rival_style='counter',
+                                   rng=random.Random(7), clock=lambda: self.now[0])
+        self.game.start()
+        for _ in range(4):
+            self.player_hit()
+        self.assertTrue(self.game.counter_ready)
+        wrong = next(i for i in range(len(self.game.cards))
+                     if i not in self.game.used and i not in {m[0] for m in self.game.moves()})
+        self.now[0] += 0.2
+        self.game.command('card', wrong)
+        self.assertEqual(self.game.phase, 'playing')
+        self.assertEqual(self.game.turn, 'cpu')
+        self.assertTrue(self.game.counter_active)
+        self.assertEqual(self.game.counter_event, 1)
+        self.assertIn('COUNTER!', self.game.message)
 
     def test_hard_cpu_uses_normal_delay_for_five_certified_answers(self):
         self.game.difficulty = 'hard'
@@ -203,6 +258,7 @@ class BattleTurnComboTests(unittest.TestCase):
         self.now[0] = self.game.limit - .5
         self.player_hit(0)
         self.now[0] += 1
+        deadline = self.game.deadline
         original = self.game.chain_advice
 
         def slow_advice():
@@ -211,11 +267,14 @@ class BattleTurnComboTests(unittest.TestCase):
 
         with patch.object(self.game, 'chain_advice', side_effect=slow_advice):
             self.game.command('hint')
+        self.assertEqual(self.game.deadline, deadline)
         self.assertEqual(self.game.remaining(), 0)
         wrong = next(i for i in range(len(self.game.cards))
                      if i not in self.game.used and i not in {m[0] for m in self.game.moves()})
         self.game.command('card', wrong)
-        self.assertEqual(self.game.winner, 'cpu')
+        self.assertEqual(self.game.phase, 'playing')
+        self.assertEqual(self.game.turn, 'cpu')
+        self.assertIsNone(self.game.winner)
 
     def test_pause_freezes_both_combo_and_cpu_schedule(self):
         self.player_hit()
