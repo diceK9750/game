@@ -296,14 +296,12 @@ class ShiritoriTests(unittest.TestCase):
 
     def test_every_catalog_reading_is_automatically_resolved_or_safely_rejected(self):
         for card in CARDS:
+            self.assertEqual(len(card[2]), len({head(w) for w in card[2]}), card[0])
             for word in card[2]:
                 with self.subTest(card=card[0], word=word):
                     game = ShiritoriRound(mode='solo')
                     game.phase, game.cards = 'playing', [card]
                     game.required = head(word)
-                    # Isolate this valid reading when several share an initial.
-                    game.seen = {normalize_reading(w) for w in card[2]
-                                 if w != word and head(w) == head(word)}
                     game.command('card', 0)
                     if tail(word) == 'ん':
                         self.assertFalse(game.history)

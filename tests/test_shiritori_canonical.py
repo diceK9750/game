@@ -40,6 +40,7 @@ class CanonicalRouteTests(unittest.TestCase):
                 for word in words:
                     self.assertRegex(word, r'^[ぁ-ゖァ-ヶー]+$')
                 self.assertEqual(len(words), len(set(map(normalize_reading, words))))
+                self.assertEqual(len(words), len(set(map(head, words))))
                 self.assertGreaterEqual(len(set(map(head, words))), 3)
 
     def test_200_seeds_each_size_mode_replay_real_refill_and_canonical_block(self):
@@ -390,11 +391,10 @@ class CanonicalRouteTests(unittest.TestCase):
     def test_seen_spelling_variants_block_moves_and_rescue_uses_keys(self):
         self.assertFalse(chain_moves([BY_ID['gorilla']], 'ゴ', {'ごりら'}))
         self.assertFalse(chain_moves([BY_ID['gorilla']], 'ご', {'ゴリラ'}))
-        # Multiple legitimate readings may share the same initial.
-        self.assertIn((0, 'トマト'), chain_moves([BY_ID['tomato']], 'と', set()))
-        after_seen = chain_moves([BY_ID['tomato']], 'と', {'とまと'})
-        self.assertNotIn((0, 'トマト'), after_seen)
-        self.assertIn((0, 'トメイト'), after_seen)
+        # Each panel has at most one reading per initial.
+        self.assertEqual(chain_moves([BY_ID['tomato']], 'と', set()), [(0, 'トマト')])
+        after_seen = chain_moves([BY_ID['tomato'], BY_ID['bird']], 'と', {'とまと'})
+        self.assertEqual(after_seen, [(1, 'とり')])
         cards = (BY_ID['apple'], BY_ID['cat'])
         after = chain_step(cards, (BY_ID['tree'], BY_ID['gorilla']), frozenset(), (0, 'りんご'))
         self.assertEqual(after[0][0][0], 'gorilla')

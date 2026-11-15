@@ -361,6 +361,13 @@ function normalizedKey(id, word) {
 }
 
 
+const SMALL_KANA={ゃ:'や',ゅ:'ゆ',ょ:'よ',ぁ:'あ',ぃ:'い',ぅ:'う',ぇ:'え',ぉ:'お',っ:'つ',ゎ:'わ'};
+function kanaHead(word) {
+  const ch=word.normalize('NFC').replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60))[0]||'';
+  return SMALL_KANA[ch]||ch;
+}
+
+
 const SEMANTIC_RETIRED = {
   apple:['すりおろしりんご'],
   ramune:['シャンパン','シャンペン','スパークリングワイン','コルク','ワイン','ワインボトル'],
@@ -377,8 +384,11 @@ const unrelatedLegacyKeys = new Set([...semanticRetiredKeys, normalizedKey('bloc
 test('real 817, 829 and 759-reading saves preserve old keys without crediting unrelated readings',()=>{
   const current=actualSnapshotCatalog();
   assert.equal(current.length,81);
-  assert.equal(current.reduce((n,card)=>n+card.words.length,0),731);
-  assert.equal(current.reduce((n,card)=>n+Object.keys(card.legacy).length,0),73);
+  assert.equal(current.reduce((n,card)=>n+card.words.length,0),831);
+  assert.equal(current.reduce((n,card)=>n+Object.keys(card.legacy).length,0),259);
+  for(const card of current) {
+    assert.equal(new Set(card.words.map(kanaHead)).size, card.words.length, card.id+' must not repeat initial kana');
+  }
   assert.equal(semanticRetiredKeys.size,28);
   const byId=new Map(current.map(card=>[card.id,card]));
   assert.equal(byId.get('blocks').legacy['レンガのかべ'],null);
@@ -398,7 +408,7 @@ test('real 817, 829 and 759-reading saves preserve old keys without crediting un
     data.set(key,JSON.stringify({version:1,found:oldKeys,extra:'preserved'}));
     const collection=window.createShiritoriCollection(storage);
     collection.configure(current);
-    assert.equal(collection.total,731);
+    assert.equal(collection.total,831);
     const expectedFound=new Set();
     for(const card of baseline) {
       const now=byId.get(card.id);
@@ -426,8 +436,10 @@ test('real 817, 829 and 759-reading saves preserve old keys without crediting un
     const protectedKeys=new Set(protectedInitial.found);
     for(const oldKey of oldKeys) assert.ok(protectedKeys.has(oldKey),filename+': '+oldKey);
     assert.equal(protectedInitial.extra,'preserved');
-    const newlyAdded=[['curry','ごはんりょうり'],['riceball','ごはんりょうり'],
-                 ['lavender','むらさき']];
+    const newlyAdded=[['curry','ごはん'],['riceball','ごはん'],
+                 ['lavender','むらさき'],['snow_crab','たべもの'],
+                 ['snow_crab','どうぶつ'],['dragon','モンスター'],
+                 ['ice','かくごおり'],['car','ビークル']];
     for(const [id,word] of newlyAdded) {
       assert.ok(byId.get(id).words.includes(word));
       assert.equal(collection.has(id,word),oldKeys.includes(normalizedKey(id,word)),
@@ -439,14 +451,14 @@ test('real 817, 829 and 759-reading saves preserve old keys without crediting un
       assert.ok(quiz);
       assert.ok(byId.get(quiz.card.id).words.includes(quiz.word));
       assert.equal(collection.discover(quiz.card.id,quiz.word),true);
-      assert.ok(++newFinds<=731,'challenge must progress');
+      assert.ok(++newFinds<=831,'challenge must progress');
     }
-    if(expectedCount===829) assert.equal(newFinds,3,'three new readings follow the 829-key migration');
-    if(expectedCount===759) assert.equal(newFinds,0,'all still-valid 759 keys were already found');
+    if(expectedCount===829) assert.equal(newFinds,282,'282 new readings follow the 829-key migration');
+    if(expectedCount===759) assert.equal(newFinds,281,'281 newly added category/item readings follow the 759-key save');
     assert.equal(collection.challenge(),null);
     const reloaded=window.createShiritoriCollection(storage);
     reloaded.configure(current);
-    assert.equal(reloaded.count,731);
+    assert.equal(reloaded.count,831);
     for(const card of current) for(const word of card.words)
       assert.equal(reloaded.has(card.id,word),true);
     const protectedFinal=new Set(JSON.parse(data.get(key+'.protected')).found);
@@ -466,7 +478,7 @@ test('each semantically unrelated old discovery stays preserved without inventin
       const {window,storage,data}=harness(),key='number-rush.shiritori.dictionary.v1';
       data.set(key,JSON.stringify({version:1,found:[oldKey]}));
       const c=window.createShiritoriCollection(storage);c.configure(current);
-      assert.equal(c.total,731);
+      assert.equal(c.total,831);
       assert.equal(c.count,0,oldKey+' must not count another meaning');
       assert.equal(c.has(id,word),false,oldKey+' is not discoverable');
       assert.ok(JSON.parse(data.get(key+'.protected')).found.includes(oldKey),oldKey+' was retained');
@@ -500,7 +512,7 @@ test('every grammatical legacy retains its key and credits only a semantically v
     const loaded=window.createShiritoriCollection(storage);loaded.configure(current);
     assert.equal(loaded.count,typeof replacement==='string'?1:0,oldKey);
   }
-  assert.equal(migrated,72);
+  assert.equal(migrated,258);
   assert.equal(unrelated,1);
 });
 

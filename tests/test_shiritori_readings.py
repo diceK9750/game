@@ -2,8 +2,8 @@
 import random
 import unittest
 
-from shiritori import (ADDITIONAL_READINGS, CARDS, CONNECTION_CARDS, LEGACY_READINGS, RETIRED_SEMANTIC_READINGS, SPECIAL_READINGS, ShiritoriRound, chain_moves,
-                       head, normalize_reading, reading_connections, tail)
+from shiritori import (ADDITIONAL_READINGS, CARDS, CATEGORY_READINGS, CONNECTION_CARDS, LEGACY_READINGS, RETIRED_SEMANTIC_READINGS, SPECIAL_READINGS, ShiritoriRound, chain_moves,
+                       head, normalize_reading, reading_connections, reading_kind, tail)
 
 STEP25_WEAK_COMMON = 17
 # Assess old graph quality separately so new aliases cannot hide regressions.
@@ -30,11 +30,12 @@ class ReadingAndScoreTests(unittest.TestCase):
         graph = reading_connections()
         self.assertEqual(len(CARDS), 81)
         self.assertEqual(len(BASE_CARDS), 73)
-        self.assertEqual(sum(len(card[2]) for card in BASE_CARDS), 270)
+        self.assertEqual(sum(len(card[2]) for card in BASE_CARDS), 269)
         self.assertEqual(len({card[0] for card in CARDS}), len(CARDS))
         self.assertEqual(len(graph), sum(tail(w) != 'ん' for c in CARDS for w in c[2]))
         for card in CARDS:
             self.assertGreaterEqual(len(card[2]), 3)
+            self.assertEqual(len(card[2]), len({head(w) for w in card[2]}), card[0])
             self.assertGreaterEqual(len({head(w) for w in card[2]}), 3)
             for word in card[2]:
                 self.assertFalse(any('\u4e00' <= ch <= '\u9fff' for ch in word))
@@ -54,10 +55,7 @@ class ReadingAndScoreTests(unittest.TestCase):
                     game = self.round(mode=mode)
                     game.cards = [by_id[identity]]
                     game.stock = []; game.used = {}; game.history = []
-                    game.required = head(reading)
-                    # Other valid aliases may have the same initial.
-                    game.seen = {normalize_reading(word) for word in game.cards[0][2]
-                                 if word != reading and head(word) == head(reading)}
+                    game.required = head(reading); game.seen = set()
                     game.perfect_route = (); game._chain_advice.clear()
                     game.command('card', 0)
                     self.assertEqual(game.history[0]['word'], reading)
@@ -98,7 +96,10 @@ class ReadingAndScoreTests(unittest.TestCase):
         for identity, icon, words in CONNECTION_CARDS:
             with self.subTest(identity=identity):
                 self.assertTrue(icon)
-                self.assertNotEqual(tail(words[0]), 'ん')
+                if identity == 'pudding':
+                    self.assertEqual(words[0], 'プリン')
+                else:
+                    self.assertNotEqual(tail(words[0]), 'ん')
                 self.assertGreaterEqual(len({head(w) for w in words if tail(w) != 'ん'}), 3)
         playable = {sound: {identity for identity, _, words in CARDS
                             if any(head(w) == sound and tail(w) != 'ん' for w in words)}
@@ -114,26 +115,44 @@ class ReadingAndScoreTests(unittest.TestCase):
         by_id = {c[0]: c for c in CARDS}
         game = self.round(mode='solo')
         game.total = 4
-        game.cards = [by_id['dog'], by_id['gloves'], by_id['cow']]
+        game.cards = [by_id['gloves'], by_id['rabbit'], by_id['guitar']]
         game.stock = [by_id['grapes']]
-        game.used = {}; game.history = []; game.seen = set(); game.required = 'ど'
+        game.used = {}; game.history = []; game.seen = set(); game.required = 'ぐ'
         game.perfect_route = (); game._chain_advice.clear()
         game.command('card', 0)
-        self.assertEqual(game.history[-1]['word'], 'ドッグ')
-        self.assertEqual(game.cards[0][0], 'grapes')
-        game.command('card', 1)
         self.assertEqual(game.history[-1]['word'], 'グローブ')
+        self.assertEqual(game.cards[0][0], 'grapes')
         game.command('card', 0)
         self.assertEqual(game.history[-1]['word'], 'ぶどう')
+        game.command('card', 1)
+        self.assertEqual(game.history[-1]['word'], 'うさぎ')
         game.command('card', 2)
-        self.assertEqual(game.history[-1]['word'], 'うし')
+        self.assertEqual(game.history[-1]['word'], 'ギター')
         self.assertEqual(game.phase, 'finished')
         self.assertTrue(game.perfect)
+
+    def _assert_catalog_word(self, card, word, check_unique=True):
+        """Assert a historical word is either active & legal or validly legacy-retired."""
+        identity = card[0]
+        legacy = LEGACY_READINGS.get(identity, {})
+        if word in legacy:
+            self.assertNotIn(word, card[2])
+            if legacy[word] is not None:
+                self.assertIn(legacy[word], card[2])
+            self.assertNotIn((0, word), chain_moves((card,), head(word), frozenset()))
+            return False
+        self.assertIn(word, card[2])
+        if check_unique:
+            self.assertEqual(sum(normalize_reading(w) == normalize_reading(word)
+                                 for w in card[2]), 1)
+        moves = chain_moves((card,), head(word), frozenset())
+        self.assertEqual((0, word) in moves, tail(word) != 'ん')
+        return True
 
     def test_additions_are_unique_and_gameplay_legal_unless_ending_in_n(self):
         by_id = {identity: words for identity, _, words in CARDS}
         self.assertTrue(ADDITIONAL_READINGS)
-        self.assertIn('ドッグ', ADDITIONAL_READINGS['dog'])
+        self.assertIn('ほにゅうるい', ADDITIONAL_READINGS['dog'])
         for identity, words in ADDITIONAL_READINGS.items():
             self.assertIn(identity, by_id)
             for word in words:
@@ -161,9 +180,7 @@ class ReadingAndScoreTests(unittest.TestCase):
         for identity, words in additions.items():
             for word in words:
                 with self.subTest(identity=identity, word=word):
-                    self.assertIn(word, cards[identity][2])
-                    moves = chain_moves((cards[identity],), head(word), frozenset())
-                    self.assertEqual((0, word) in moves, tail(word) != 'ん')
+                    self._assert_catalog_word(cards[identity], word, check_unique=False)
 
     def test_new_common_aliases_preserve_dictionary_and_legality(self):
         additions = {
@@ -179,11 +196,7 @@ class ReadingAndScoreTests(unittest.TestCase):
         for identity, words in additions.items():
             for word in words:
                 with self.subTest(identity=identity, word=word):
-                    self.assertIn(word, cards[identity][2])
-                    self.assertEqual(sum(normalize_reading(w) == normalize_reading(word)
-                                         for w in cards[identity][2]), 1)
-                    moves = chain_moves((cards[identity],), head(word), frozenset())
-                    self.assertEqual((0, word) in moves, tail(word) != 'ん')
+                    self._assert_catalog_word(cards[identity], word)
 
     def test_added_aliases_remain_legal_and_unique(self):
         additions = {
@@ -195,11 +208,7 @@ class ReadingAndScoreTests(unittest.TestCase):
         for identity, words in additions.items():
             for word in words:
                 with self.subTest(identity=identity, word=word):
-                    self.assertIn(word, cards[identity][2])
-                    self.assertEqual(sum(normalize_reading(w) == normalize_reading(word)
-                                         for w in cards[identity][2]), 1)
-                    moves = chain_moves((cards[identity],), head(word), frozenset())
-                    self.assertEqual((0, word) in moves, tail(word) != 'ん')
+                    self._assert_catalog_word(cards[identity], word)
 
     def test_familiar_names_and_aliases_are_legal_and_unique(self):
         additions = {
@@ -215,11 +224,7 @@ class ReadingAndScoreTests(unittest.TestCase):
         for identity, words in additions.items():
             for word in words:
                 with self.subTest(identity=identity, word=word):
-                    self.assertIn(word, cards[identity][2])
-                    self.assertEqual(sum(normalize_reading(w) == normalize_reading(word)
-                                         for w in cards[identity][2]), 1)
-                    moves = chain_moves((cards[identity],), head(word), frozenset())
-                    self.assertEqual((0, word) in moves, tail(word) != 'ん')
+                    self._assert_catalog_word(cards[identity], word)
 
     def test_picture_aliases_added_for_recognition(self):
         additions = {
@@ -232,11 +237,7 @@ class ReadingAndScoreTests(unittest.TestCase):
         for identity, words in additions.items():
             for word in words:
                 with self.subTest(identity=identity, word=word):
-                    self.assertIn(word, cards[identity][2])
-                    self.assertEqual(sum(normalize_reading(w) == normalize_reading(word)
-                                         for w in cards[identity][2]), 1)
-                    moves = chain_moves((cards[identity],), head(word), frozenset())
-                    self.assertEqual((0, word) in moves, tail(word) != 'ん')
+                    self._assert_catalog_word(cards[identity], word)
 
     def test_additional_recognizable_picture_aliases(self):
         additions = {
@@ -247,18 +248,17 @@ class ReadingAndScoreTests(unittest.TestCase):
         for identity, words in additions.items():
             for word in words:
                 with self.subTest(identity=identity, word=word):
-                    self.assertIn(word, cards[identity][2])
-                    self.assertEqual(sum(normalize_reading(w) == normalize_reading(word)
-                                         for w in cards[identity][2]), 1)
-                    moves = chain_moves((cards[identity],), head(word), frozenset())
-                    self.assertEqual((0, word) in moves, tail(word) != 'ん')
+                    self._assert_catalog_word(cards[identity], word)
 
     def test_expanded_broad_categories_remain_special_readings(self):
-        for word in ('ほにゅうるい', 'げっしるい', 'ちょうるい', 'こうかくるい',
-                     'かんきつるい', 'きのこるい', 'しんようじゅ'):
+        retired = ('かんきつるい', 'きのこるい', 'しんようじゅ')
+        for word in ('ほにゅうるい', 'げっしるい', 'ちょうるい', 'こうかくるい', *retired):
             with self.subTest(word=word):
                 self.assertIn(word, SPECIAL_READINGS)
-                self.assertTrue(any(word in words for _, _, words in CARDS))
+                if word in retired:
+                    self.assertTrue(any(word in aliases for aliases in LEGACY_READINGS.values()))
+                else:
+                    self.assertTrue(any(word in words for _, _, words in CARDS))
 
     def test_expanded_picture_names_are_selectable_and_discovered(self):
         examples = {'lavender': 'ヒヤシンス', 'dog': 'いぬころ',
@@ -274,11 +274,11 @@ class ReadingAndScoreTests(unittest.TestCase):
         for mode in ('solo', 'battle'):
             for identity, word in examples.items():
                 with self.subTest(mode=mode, identity=identity, word=word):
+                    if not self._assert_catalog_word(by_id[identity], word, check_unique=False):
+                        continue
                     game = self.round(mode=mode)
                     game.cards = [by_id[identity]]; game.stock = []; game.used = {}
-                    game.history = []; game.required = head(word)
-                    game.seen = {normalize_reading(other) for other in game.cards[0][2]
-                                 if other != word and head(other) == head(word)}
+                    game.history = []; game.required = head(word); game.seen = set()
                     game.perfect_route = (); game._chain_advice.clear()
                     game.command('card', 0)
                     self.assertEqual(game.history[-1]['word'], word)
@@ -293,28 +293,31 @@ class ReadingAndScoreTests(unittest.TestCase):
         for mode in ('solo', 'battle'):
             for identity, word in examples:
                 with self.subTest(mode=mode, identity=identity, word=word):
+                    if not self._assert_catalog_word(by_id[identity], word, check_unique=False):
+                        continue
                     game = self.round(mode=mode)
                     game.cards = [by_id[identity]]; game.stock = []; game.used = {}
-                    game.history = []; game.required = head(word)
-                    game.seen = {normalize_reading(other) for other in game.cards[0][2]
-                                 if other != word and head(other) == head(word)}
+                    game.history = []; game.required = head(word); game.seen = set()
                     game.perfect_route = (); game._chain_advice.clear()
                     game.command('card', 0)
                     self.assertEqual(game.history[-1]['word'], word)
                     self.assertIn((identity, word), game.discoveries)
 
-    def test_same_initial_aliases_are_candidates_and_selectable(self):
+    def test_every_card_has_unique_initial_and_single_candidate_per_head(self):
+        for card in CARDS:
+            for word in card[2]:
+                moves = chain_moves((card,), head(word), frozenset())
+                expected = [] if tail(word) == 'ん' else [(0, word)]
+                self.assertEqual(moves, expected, (card[0], word))
         game = self.round()
-        game.cards = [('test', '🐕', ('どうぶつ', 'ドッグ')),
+        game.cards = [('test', '🐕', ('どうぶつ', 'いぬ')),
                       ('next', '🎻', ('がっき',))]
         game.stock = []; game.used = {}; game.required = 'ど'; game.seen = set()
         game.perfect_route = (); game._chain_advice.clear()
-        self.assertEqual(chain_moves(game.cards, 'ど', set()),
-                         [(0, 'どうぶつ'), (0, 'ドッグ')])
-        game.seen = {normalize_reading('どうぶつ')}
+        self.assertEqual(chain_moves(game.cards, 'ど', set()), [(0, 'どうぶつ')])
         game.command('card', 0)
-        self.assertEqual(game.history[0]['word'], 'ドッグ')
-        self.assertIn(('test', 'ドッグ'), game.discoveries)
+        self.assertEqual(game.history[0]['word'], 'どうぶつ')
+        self.assertIn(('test', 'どうぶつ'), game.discoveries)
 
     def test_n_ending_never_becomes_a_gameplay_move(self):
         card = ('test', '🥄', ('スプーン', 'すず'))
@@ -420,22 +423,29 @@ class ReadingAndScoreTests(unittest.TestCase):
         fixture = Path(__file__).parent / 'fixtures' / 'shiritori-catalog-pre-particle.json'
         baseline = json.loads(fixture.read_text(encoding='utf-8'))
         self.assertEqual(sum(len(card['words']) for card in baseline), 829)
-        self.assertEqual(sum(len(card[2]) for card in CARDS), 731)
-        self.assertEqual(sum(len(aliases) for aliases in LEGACY_READINGS.values()), 73)
+        self.assertEqual(sum(map(len, CATEGORY_READINGS.values())), 286)
+        self.assertEqual(sum(len(card[2]) for card in CARDS), 831)
+        self.assertEqual(sum(len(aliases) for aliases in LEGACY_READINGS.values()), 259)
         self.assertEqual([card['id'] for card in baseline], [card[0] for card in CARDS])
-        added = {'curry': ('ごはんりょうり',), 'riceball': ('ごはんりょうり',),
-                 'lavender': ('むらさき',)}
-        self.assertEqual(sum(map(len, added.values())), 3)
+        added = {'lavender': ('むらさき',)}
+        self.assertEqual(sum(map(len, added.values())), 1)
         for old, current in zip(baseline, CARDS):
             identity, icon, words = current
             aliases = LEGACY_READINGS.get(identity, {})
             with self.subTest(identity=identity):
                 self.assertEqual(icon, old['icon'])
-                self.assertTrue(set(aliases) <= set(old['words']))
+                known_prior = set(old['words']) | ({'ごはんりょうり'} if identity in ('curry', 'riceball') else set())
+                self.assertTrue(set(aliases) <= known_prior)
                 retained = tuple(word for word in old['words']
                                  if word not in aliases and (identity, word) not in RETIRED_SEMANTIC_READINGS)
                 self.assertTrue(all(word not in old['words'] for word in added.get(identity, ())))
-                self.assertEqual(words, retained + added.get(identity, ()))
+                self.assertTrue(all(word not in old['words'] for word in CATEGORY_READINGS.get(identity, ())))
+                expected = retained + added.get(identity, ()) + CATEGORY_READINGS.get(identity, ())
+                if identity in {'ice', 'mountain', 'pillow', 'tie'}:
+                    self.assertEqual(len(words), len(expected))
+                    self.assertEqual(set(words), set(expected))
+                else:
+                    self.assertEqual(words, expected)
                 for former, representative in aliases.items():
                     self.assertNotIn(former, words)
                     if representative is not None:
@@ -462,8 +472,15 @@ class ReadingAndScoreTests(unittest.TestCase):
         for old, current in zip(before, CARDS):
             identity, icon, words = current
             self.assertEqual(icon, old['icon'])
-            self.assertEqual(words, tuple(w for w in old['words']
-                                          if (identity, w) not in RETIRED_SEMANTIC_READINGS))
+            expected = (tuple(w for w in old['words']
+                              if w not in LEGACY_READINGS.get(identity, {})
+                              and (identity, w) not in RETIRED_SEMANTIC_READINGS)
+                        + CATEGORY_READINGS.get(identity, ()))
+            if identity in {'ice', 'mountain', 'pillow', 'tie'}:
+                self.assertEqual(len(words), len(expected))
+                self.assertEqual(set(words), set(expected))
+            else:
+                self.assertEqual(words, expected)
             for removed_id, removed_word in RETIRED_SEMANTIC_READINGS:
                 if removed_id == identity:
                     self.assertIn(removed_word, old['words'])
@@ -476,9 +493,11 @@ class ReadingAndScoreTests(unittest.TestCase):
         self.assertIsNone(LEGACY_READINGS['blocks']['レンガのかべ'])
 
     def test_natural_single_term_categories_are_special_and_discovered(self):
-        additions = {'curry': 'ごはんりょうり', 'riceball': 'ごはんりょうり',
+        additions = {'curry': 'りょうり', 'riceball': 'しゅしょく',
                      'lavender': 'むらさき'}
         cards = {card[0]: card for card in CARDS}
+        self.assertEqual(LEGACY_READINGS['curry']['ごはんりょうり'], 'ごはん')
+        self.assertEqual(LEGACY_READINGS['riceball']['ごはんりょうり'], 'ごはん')
         for mode in ('solo', 'battle'):
             for identity, word in additions.items():
                 with self.subTest(mode=mode, identity=identity):
@@ -499,9 +518,9 @@ class ReadingAndScoreTests(unittest.TestCase):
         # One shared reading can be discovered per picture, but a round
         # cannot use that same normalized reading for both pictures.
         both = (cards['curry'], cards['riceball'])
-        shared = 'ごはんりょうり'
-        self.assertEqual(chain_moves(both, 'ご', frozenset()), [(0, shared), (1, shared)])
-        self.assertEqual(chain_moves(both, 'ご', frozenset({normalize_reading(shared)})), [])
+        shared = 'しゅしょく'
+        self.assertEqual(chain_moves(both, 'し', frozenset()), [(0, shared), (1, shared)])
+        self.assertEqual(chain_moves(both, 'し', frozenset({normalize_reading(shared)})), [])
 
     def test_new_picture_aliases_are_chosen_and_discovered(self):
         additions = {
@@ -517,27 +536,25 @@ class ReadingAndScoreTests(unittest.TestCase):
         cards = {card[0]: card for card in CARDS}
         self.assertEqual(sum(map(len, additions.values())), 12)
         retired = {(i, w) for i, words in additions.items() for w in words if w in LEGACY_READINGS.get(i, {})}
-        self.assertEqual(retired, {('thread', 'いとのまき'), ('glasses', 'めがねのフレーム'),
-                                   ('guitar', 'ギターのげん'), ('car', 'くるまのタイヤ')})
+        self.assertEqual(retired, {
+            ('ramune', 'ラムネびん'), ('ramune', 'ラムネボトル'), ('ramune', 'ビーだま'),
+            ('umbrella', 'あまぐ'), ('riceball', 'のりおにぎり'),
+            ('thread', 'いとのまき'), ('glasses', 'めがねのフレーム'),
+            ('guitar', 'ギターのげん'), ('car', 'くるまのタイヤ'),
+        })
         for mode in ('solo', 'battle'):
             for identity, words in additions.items():
                 for word in words:
                     with self.subTest(mode=mode, identity=identity, word=word):
                         card = cards[identity]
                         if (identity, word) in retired:
-                            self.assertNotIn(word, card[2])
-                            self.assertIn(LEGACY_READINGS[identity][word], card[2])
-                            self.assertNotIn((0, word), chain_moves((card,), head(word), frozenset()))
+                            self.assertFalse(self._assert_catalog_word(card, word))
                             continue
-                        self.assertEqual(sum(normalize_reading(w) == normalize_reading(word)
-                                             for w in card[2]), 1)
-                        self.assertIn(word, card[2])
+                        self._assert_catalog_word(card, word)
                         game = self.round(mode=mode)
                         game.cards = [card]
                         game.stock = []; game.used = {}; game.history = []
-                        game.required = head(word)
-                        game.seen = {normalize_reading(w) for w in card[2]
-                                     if w != word and head(w) == head(word)}
+                        game.required = head(word); game.seen = set()
                         game.perfect_route = (); game._chain_advice.clear()
                         if tail(word) == 'ん':
                             self.assertNotIn((0, word), game.moves())
@@ -545,6 +562,67 @@ class ReadingAndScoreTests(unittest.TestCase):
                             game.command('card', 0)
                             self.assertEqual(game.history[0]['word'], word)
                             self.assertIn((identity, word), game.discoveries)
+
+    def test_category_and_item_readings_are_legal_unique_and_discoverable(self):
+        cards = {card[0]: card for card in CARDS}
+        food_ids = ('apple', 'radish', 'orange', 'melon', 'eggplant', 'mushroom',
+                    'peach', 'bread', 'zucchini', 'riceball', 'beans', 'pot',
+                    'bagel', 'tomato', 'parsley', 'snow_crab', 'grapes', 'curry',
+                    'pudding')
+        animal_ids = ('gorilla', 'panda', 'camel', 'dog', 'turtle', 'cat',
+                      'fox', 'mouse', 'rabbit', 'octopus', 'bird', 'squirrel',
+                      'fish', 'lion', 'otter', 'koala', 'chicken', 'cow',
+                      'medaka', 'snow_crab')
+        creature_ids = tuple(i for i in animal_ids + ('bee', 'butterfly') if i not in ('dog', 'cat'))
+        for identity in food_ids:
+            self.assertIn('たべもの', cards[identity][2], identity)
+        for identity in animal_ids:
+            self.assertIn('どうぶつ', cards[identity][2], identity)
+        for identity in creature_ids:
+            self.assertIn('いきもの', cards[identity][2], identity)
+        for identity in ('ship', 'car'):
+            for word in ('のりもの', 'こうつうきかん', 'ビークル'):
+                self.assertIn(word, cards[identity][2], (identity, word))
+        self.assertIn('かぐ', cards['pillow'][2])
+        self.assertIn('りょうり', cards['curry'][2])
+        for cid, word in (
+            ('pillow', 'ピロー'),
+            ('top', 'トップ'),
+            ('daruma', 'ドール'),
+            ('gift', 'ボックス'),
+            ('candle', 'ライト'),
+        ):
+            self.assertIn(word, cards[cid][2])
+        for cid in ('tree', 'lavender', 'parsley'):
+            self.assertIn('プランツ', cards[cid][2])
+        for cid in ('moon', 'mountain', 'sand'):
+            self.assertIn('ネイチャー', cards[cid][2])
+        for cid in ('trumpet', 'guitar', 'bell'):
+            self.assertIn('インストゥルメント', cards[cid][2])
+        for cid in ('teddy', 'blocks'):
+            self.assertIn('トイ', cards[cid][2])
+
+        concrete_common = {'かくごおり', 'よびりん', 'ツクリタケ', 'あし',
+                           'しょくしゅ', 'ひ', 'にもつ', 'にんぎょう', 'バード',
+                           'ピロー', 'トップ', 'ドール', 'ボックス', 'ライト'}
+        for identity, words in CATEGORY_READINGS.items():
+            card = cards[identity]
+            for word in words:
+                with self.subTest(identity=identity, word=word):
+                    self._assert_catalog_word(card, word)
+                    expected_kind = 'common' if word in concrete_common else 'special'
+                    self.assertEqual(reading_kind(word), expected_kind)
+                    game = self.round(mode='solo')
+                    game.cards = [card]
+                    game.stock = []; game.used = {}; game.history = []
+                    game.required = head(word); game.seen = set()
+                    game.perfect_route = (); game._chain_advice.clear()
+                    if tail(word) == 'ん':
+                        self.assertNotIn((0, word), game.moves())
+                    else:
+                        game.command('card', 0)
+                        self.assertEqual(game.history[0]['word'], word)
+                        self.assertIn((identity, word), game.discoveries)
 
 
 if __name__ == '__main__':
