@@ -2,15 +2,16 @@
 import random
 import unittest
 
-from shiritori import (ADDITIONAL_READINGS, CARDS, CATEGORY_READINGS, CONNECTION_CARDS, LEGACY_READINGS, RETIRED_SEMANTIC_READINGS, SPECIAL_READINGS, ShiritoriRound, chain_moves,
+from shiritori import (ADDITIONAL_READINGS, CARDS, CATEGORY_READINGS, CONNECTION_CARDS, LEGACY_READINGS, RETIRED_SEMANTIC_READINGS, SPECIAL_READINGS, WAGYAN_CARDS, ShiritoriRound, chain_moves,
                        head, normalize_reading, reading_connections, reading_kind, tail)
 
 STEP25_WEAK_COMMON = 17
 # Assess old graph quality separately so new aliases cannot hide regressions.
 CONNECTION_IDS = {card[0] for card in CONNECTION_CARDS}
+WAGYAN_IDS = {card[0] for card in WAGYAN_CARDS}
 BASE_CARDS = tuple((identity, icon, tuple(word for word in words
                     if word not in ADDITIONAL_READINGS.get(identity, ())))
-                   for identity, icon, words in CARDS if identity not in CONNECTION_IDS)
+                   for identity, icon, words in CARDS if identity not in CONNECTION_IDS | WAGYAN_IDS)
 NEW_CARDS = {
     'sewing_needle': ('🪡', ('ぬいばり', 'はり', 'さいほうどうぐ')),
     'snow_crab': ('🦀', ('ズワイガニ', 'かに', 'シーフード')),
@@ -28,7 +29,7 @@ class ReadingAndScoreTests(unittest.TestCase):
 
     def test_catalog_audit_identity_graph_and_natural_kana(self):
         graph = reading_connections()
-        self.assertEqual(len(CARDS), 81)
+        self.assertEqual(len(CARDS), 106)
         self.assertEqual(len(BASE_CARDS), 73)
         self.assertEqual(sum(len(card[2]) for card in BASE_CARDS), 269)
         self.assertEqual(len({card[0] for card in CARDS}), len(CARDS))
@@ -39,7 +40,7 @@ class ReadingAndScoreTests(unittest.TestCase):
             self.assertGreaterEqual(len({head(w) for w in card[2]}), 3)
             for word in card[2]:
                 self.assertFalse(any('\u4e00' <= ch <= '\u9fff' for ch in word))
-                if (card[0] not in CONNECTION_IDS
+                if (card[0] not in CONNECTION_IDS | WAGYAN_IDS
                         and word not in ADDITIONAL_READINGS.get(card[0], ())
                         and word not in SPECIAL_READINGS and tail(word) != 'ん'):
                     # 'もも' uses the valid added reading 'もみ' after removing 'もみのき'.
@@ -423,13 +424,14 @@ class ReadingAndScoreTests(unittest.TestCase):
         fixture = Path(__file__).parent / 'fixtures' / 'shiritori-catalog-pre-particle.json'
         baseline = json.loads(fixture.read_text(encoding='utf-8'))
         self.assertEqual(sum(len(card['words']) for card in baseline), 829)
-        self.assertEqual(sum(map(len, CATEGORY_READINGS.values())), 286)
-        self.assertEqual(sum(len(card[2]) for card in CARDS), 831)
-        self.assertEqual(sum(len(aliases) for aliases in LEGACY_READINGS.values()), 259)
-        self.assertEqual([card['id'] for card in baseline], [card[0] for card in CARDS])
-        added = {'lavender': ('むらさき',)}
-        self.assertEqual(sum(map(len, added.values())), 1)
-        for old, current in zip(baseline, CARDS):
+        self.assertEqual(sum(map(len, CATEGORY_READINGS.values())), 476)
+        self.assertEqual(sum(len(card[2]) for card in CARDS[:81]), 1011)
+        self.assertEqual(sum(len(card[2]) for card in CARDS), 1259)
+        self.assertEqual(sum(len(aliases) for aliases in LEGACY_READINGS.values()), 270)
+        self.assertEqual([card['id'] for card in baseline], [card[0] for card in CARDS[:81]])
+        added = {'apple': ('ふじ',), 'lavender': ('むらさき',)}
+        self.assertEqual(sum(map(len, added.values())), 2)
+        for old, current in zip(baseline, CARDS[:81]):
             identity, icon, words = current
             aliases = LEGACY_READINGS.get(identity, {})
             with self.subTest(identity=identity):
@@ -441,7 +443,7 @@ class ReadingAndScoreTests(unittest.TestCase):
                 self.assertTrue(all(word not in old['words'] for word in added.get(identity, ())))
                 self.assertTrue(all(word not in old['words'] for word in CATEGORY_READINGS.get(identity, ())))
                 expected = retained + added.get(identity, ()) + CATEGORY_READINGS.get(identity, ())
-                if identity in {'ice', 'mountain', 'pillow', 'tie'}:
+                if identity in {'apple', 'ice', 'mountain', 'pillow', 'tie'}:
                     self.assertEqual(len(words), len(expected))
                     self.assertEqual(set(words), set(expected))
                 else:
@@ -457,7 +459,7 @@ class ReadingAndScoreTests(unittest.TestCase):
             game = ShiritoriRound()
             game.phase = phase
             catalog = game.snapshot()['catalog']
-            self.assertEqual(len(catalog), 81)
+            self.assertEqual(len(catalog), 106)
             for card in catalog:
                 self.assertEqual(card['legacy'], LEGACY_READINGS.get(card['id'], {}))
 
@@ -468,15 +470,16 @@ class ReadingAndScoreTests(unittest.TestCase):
         before = json.loads(fixture.read_text(encoding='utf-8'))
         self.assertEqual(sum(len(card['words']) for card in before), 759)
         self.assertEqual(len(RETIRED_SEMANTIC_READINGS), 28)
-        self.assertEqual([card['id'] for card in before], [card[0] for card in CARDS])
-        for old, current in zip(before, CARDS):
+        self.assertEqual([card['id'] for card in before], [card[0] for card in CARDS[:81]])
+        for old, current in zip(before, CARDS[:81]):
             identity, icon, words = current
             self.assertEqual(icon, old['icon'])
             expected = (tuple(w for w in old['words']
                               if w not in LEGACY_READINGS.get(identity, {})
                               and (identity, w) not in RETIRED_SEMANTIC_READINGS)
+                        + (('ふじ',) if identity == 'apple' else ())
                         + CATEGORY_READINGS.get(identity, ()))
-            if identity in {'ice', 'mountain', 'pillow', 'tie'}:
+            if identity in {'apple', 'ice', 'mountain', 'pillow', 'tie'}:
                 self.assertEqual(len(words), len(expected))
                 self.assertEqual(set(words), set(expected))
             else:
@@ -540,7 +543,7 @@ class ReadingAndScoreTests(unittest.TestCase):
             ('ramune', 'ラムネびん'), ('ramune', 'ラムネボトル'), ('ramune', 'ビーだま'),
             ('umbrella', 'あまぐ'), ('riceball', 'のりおにぎり'),
             ('thread', 'いとのまき'), ('glasses', 'めがねのフレーム'),
-            ('guitar', 'ギターのげん'), ('car', 'くるまのタイヤ'),
+            ('guitar', 'ギターのげん'), ('car', 'くるまのタイヤ'), ('car', 'タイヤ'),
         })
         for mode in ('solo', 'battle'):
             for identity, words in additions.items():
@@ -604,7 +607,18 @@ class ReadingAndScoreTests(unittest.TestCase):
 
         concrete_common = {'かくごおり', 'よびりん', 'ツクリタケ', 'あし',
                            'しょくしゅ', 'ひ', 'にもつ', 'にんぎょう', 'バード',
-                           'ピロー', 'トップ', 'ドール', 'ボックス', 'ライト'}
+                           'ピロー', 'トップ', 'ドール', 'ボックス', 'ライト',
+                           'ポケット', 'ポケットルーペ', 'ポスターカラー', 'ポータブルライト',
+                           'ゆげ', 'ゆび', 'だきまくら', 'わごま', 'せもたれ',
+                           'ピーク', 'ロック', 'ピックアップ', 'ロックギター',
+                           'のうさぎ', 'めど', 'めし', 'ロール', 'ルース',
+                           'くま', 'えりまき', 'パラソル', 'クラブ', 'だるま',
+                           'こぶらくだ', 'とびうお', 'クルーザー', 'オープンカー', 'タクシー',
+                           'ぎゅうにく', 'なみ', 'さきゅう', 'あかなす', 'かき',
+                           'ふじさん', 'アルプス', 'フランスパン'}
+        for rare_head in ('ご', 'ぽ', 'ず', 'ゆ', 'だ', 'ぬ', 'わ', 'せ', 'ぴ', 'の', 'め', 'ろ', 'る'):
+            playable_cards = [c[0] for c in CARDS if any(head(w) == rare_head and tail(w) != 'ん' for w in c[2])]
+            self.assertGreaterEqual(len(playable_cards), 7, rare_head)
         for identity, words in CATEGORY_READINGS.items():
             card = cards[identity]
             for word in words:

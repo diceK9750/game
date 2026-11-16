@@ -62,7 +62,7 @@ class StalePictureInputTests(unittest.TestCase):
         self.assertEqual(self.game.mistakes, 0)
 
     def test_newly_rendered_refill_can_be_selected_immediately(self):
-        self.game = ShiritoriRound(mode="solo", total=48, rng=random.Random(70), clock=lambda: self.now[0])
+        self.game = ShiritoriRound(mode="solo", total=48, rng=random.Random(9), clock=lambda: self.now[0])
         self.game.start()
         self.app.shiritori = self.game
         first, _ = self.game.chain_advice()

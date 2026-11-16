@@ -28,7 +28,7 @@ class CanonicalRouteTests(unittest.TestCase):
         self.assertEqual(tail('おもチャ'), 'や')
         self.assertEqual(tail('ラッパー'), 'ぱ')
         self.assertEqual(normalize_reading('コ\u3099リラ'), 'ごりら')
-        for word in ('りんご', 'しんしゅうりんご', 'フルーツ'):
+        for word in ('りんご', 'しんしゅうりんご', 'ふじ'):
             self.assertIn(word, BY_ID['apple'][2])
         # The existing melon identity depicts watermelon, NOT a cantaloupe.
         self.assertEqual(BY_ID['melon'][2][0], 'すいか')
