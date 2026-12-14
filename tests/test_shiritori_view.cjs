@@ -1639,6 +1639,7 @@ test('distinct local picture art is shared by board, dictionary and result histo
   view.update({...state, cards, catalog:entries});
   let icons=view.page.querySelectorAll('.sh-card').slice(0,entries.length).map(c=>c.querySelector('.sh-icon'));
   for (let i=0;i<entries.length;i++) {
+    assert.equal(icons[i].dataset.piece, entries[i].id);
     assert.ok(icons[i].className.includes(`sh-art-${entries[i].id}`));
     assert.equal(icons[i].textContent, '');
     assert.equal(icons[i]['aria-hidden'], 'true');
@@ -1648,13 +1649,16 @@ test('distinct local picture art is shared by board, dictionary and result histo
   view.update({...state,cards});
   icons=view.page.querySelectorAll('.sh-card').slice(0,entries.length).map(c=>c.querySelector('.sh-icon'));
   assert.equal(icons[0].textContent,'🍎');
+  assert.equal(icons[0].dataset.piece, 'apple');
   assert.ok(!icons[0].className.includes('sh-art-top'));
   view.update({...state,phase:'intro',cards:[],catalog:entries});
   view.page.querySelectorAll('.sh-dict-open')[0].events.click();
   const dictIcons=view.page.querySelectorAll('.sh-dict-icon');
+  assert.deepEqual(dictIcons.map(icon=>icon.dataset.piece), entries.map(entry=>entry.id));
   for (const entry of entries) assert.ok(dictIcons.some(icon=>icon.className.includes(`sh-art-${entry.id}`)));
   view.update({...state,phase:'finished',history:entries.map(entry=>({id:entry.id,icon:entry.icon,word:entry.words[0],readings:entry.words,owner:'you'}))});
   const history=view.page.querySelector('.sh-log');
+  assert.deepEqual(history.querySelectorAll('.sh-history-icon').map(icon=>icon.dataset.piece), entries.map(entry=>entry.id));
   for (const entry of entries) assert.ok(history.querySelectorAll('.sh-history-icon').some(icon=>icon.className.includes(`sh-art-${entry.id}`)));
 });
 

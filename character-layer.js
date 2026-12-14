@@ -44,13 +44,12 @@ if (typeof document !== 'undefined') {
   const scenery = document.getElementById('forest-stage');
   const portraits = [document.getElementById('rin-portrait'), document.getElementById('koh-portrait')];
   let loaded = false;
-  // Independent loading: a missing background must never disable the portraits.
-  const environment = new Image();
-  environment.onload = () => { scenery.hidden = false; layer.dataset.scenery = 'true'; };
-  environment.src = 'assets/backgrounds/lantern-forest.png';
   const media = window.matchMedia('(prefers-reduced-motion: reduce)');
   function update() {
-    const state = parseCharacterState(root.getAttribute('data-character-state'));
+    // Both bridges can publish their first snapshot in the same frame.
+    const state = root.getAttribute('data-modern-ready') === 'true' ? null
+      : parseCharacterState(root.getAttribute('data-character-state'));
+    if (state?.visible && !requested) loadScene();
     layer.hidden = !loaded || !state?.visible || document.hidden;
     if (!state) return;
     scenery.style.clipPath = sceneryClip(state.screen, state.kind);
@@ -61,19 +60,29 @@ if (typeof document !== 'undefined') {
       portraits[i].dataset.pose = action;
     }
   }
-  const images = ['assets/characters/rin-atlas.png', 'assets/characters/koh-dark-cutout-atlas.png'];
-  Promise.all(images.map(src => new Promise((resolve, reject) => {
-    const image = new Image();
-    image.onload = () => image.naturalWidth === 1536 && image.naturalHeight === 1024
-      ? resolve() : reject(new Error('Invalid character atlas dimensions'));
-    image.onerror = reject;
-    image.src = src;
-  }))).then(() => {
-    loaded = true;
-    root.setAttribute('data-character-ready', 'true');
-    update();
-  }).catch(() => { root.removeAttribute('data-character-ready'); update(); });
-  new MutationObserver(update).observe(root, {attributes: true, attributeFilter: ['data-character-state']});
+  // Keep the six-megabyte legacy scene off the normal DOM startup path.
+  let requested = false;
+  function loadScene() {
+    requested = true;
+    // Independent loading: a missing background must never disable the portraits.
+    const environment = new Image();
+    environment.onload = () => { scenery.hidden = false; layer.dataset.scenery = 'true'; };
+    environment.src = 'assets/backgrounds/lantern-forest.png';
+    const images = ['assets/characters/rin-atlas.png', 'assets/characters/koh-dark-cutout-atlas.png'];
+    Promise.all(images.map(src => new Promise((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => image.naturalWidth === 1536 && image.naturalHeight === 1024
+        ? resolve() : reject(new Error('Invalid character atlas dimensions'));
+      image.onerror = reject;
+      image.src = src;
+    }))).then(() => {
+      loaded = true;
+      root.setAttribute('data-character-ready', 'true');
+      update();
+    }).catch(() => { root.removeAttribute('data-character-ready'); update(); });
+  }
+  new MutationObserver(update).observe(root, {attributes: true, attributeFilter: ['data-character-state', 'data-modern-ready']});
   document.addEventListener('visibilitychange', update);
   media.addEventListener('change', update);
+  update();
 }

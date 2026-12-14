@@ -153,7 +153,8 @@
   hintLive.setAttribute('role', 'status'); hintLive.setAttribute('aria-live', 'polite'); hintLive.setAttribute('aria-atomic', 'true');
   let hintAnnouncement = '';
   const header = E('header', 'nr-header');
-  const brand = add(E('div', 'nr-brand'), E('span', 'nr-brand-symbol', '✦'), add(E('div'), E('span', 'nr-brand-name', 'NUMBER RUSH'), E('span', 'nr-brand-sub', 'ランタン・リーグ')));
+  const brandName = E('span', 'nr-brand-name', '数字さがし');
+  const brand = add(E('div', 'nr-brand'), E('span', 'nr-brand-symbol', '✦'), add(E('div'), brandName, E('span', 'nr-brand-sub', 'ランタン・リーグ')));
   const headerContext = E('span', 'nr-header-context');
   const topControls = E('nav', 'nr-toolbar'); topControls.setAttribute('aria-label', 'ゲーム操作');
   const sound = button('BGM', 'bgm', undefined, 'nr-icon-button');
@@ -219,12 +220,24 @@
   const home = section('home', 'nr-home');
   const homeChoices = E('div', 'nr-game-choices');
   const pictureGame = button('', 'shiritori', undefined, 'nr-game-card nr-picture-game');
-  add(pictureGame, E('span', 'nr-game-icon', '🍎 → 🦍'), E('strong', '', '絵しりとり'), E('span', '', 'ことばをつなぐ、ひらめきパズル'), E('small', '', '一人でじっくり ／ CPUと対戦 →'));
+  function sample(piece, fallback) {
+    const icon = E('span', 'festival-sample', fallback);
+    icon.dataset.piece = piece;
+    return icon;
+  }
+  function gameChoice(control, label, copy, ...pieces) {
+    const preview = add(E('span', 'nr-game-icon'), ...pieces);
+    preview.setAttribute('aria-hidden', 'true');
+    add(control, preview, E('strong', '', label), E('small', '', copy));
+  }
+  gameChoice(pictureGame, '絵しりとり', 'ことばを つなごう', sample('apple', '🍎'), sample('gorilla', '🦍'));
   pictureGame.disabled = !window.createShiritoriView;
   const numberGame = button('', 'numbers', undefined, 'nr-game-card nr-number-game');
-  add(numberGame, E('span', 'nr-game-icon', '1  2  3'), E('strong', '', '数字さがし'), E('span', '', '見つけてタップ、集中力チャレンジ'), E('small', '', '一人で練習 ／ CPUと対戦 →'));
+  gameChoice(numberGame, '数字さがし', 'おなじ 数字を タップ', E('b', '', '1'), E('b', '', '2'), E('b', '', '3'));
   add(homeChoices, pictureGame, numberGame);
-  add(home, E('span', 'nr-eyebrow', 'LANTERN LEAGUE'), E('h1', '', 'どちらで遊ぶ？'), homeChoices);
+  const cast = add(E('div', 'festival-cast'), E('span', 'festival-rin'), E('span', 'festival-luna'));
+  cast.setAttribute('aria-hidden', 'true');
+  add(home, E('h1', 'festival-logo', '数字さがし＆絵しりとり'), cast, homeChoices);
   const ready = section('ready', 'nr-ready');
   const intro = E('div', 'nr-intro');
   const heroCast = E('div', 'nr-hero-cast');
@@ -287,7 +300,7 @@
     clearYouScoreCue();
   });
   const target = E('strong', 'nr-target-number', '1');
-  const targetWrap = add(E('div', 'nr-target'), E('span', 'nr-overline', 'この数字をさがそう'), target);
+  const targetWrap = add(E('div', 'nr-target'), E('span', 'nr-overline', 'さがす数字'), target);
   // お題 change cue: pulse HUD when target flips so players notice the new goal.
   // Full motion uses CSS animationend (no timer APIs); reduced keeps static until next change / leave play.
   targetWrap.dataset.cue = 'false';
@@ -373,10 +386,12 @@
   const helpRivalBody = E('p', '', '青いYOUがあなた、ピンクのCPUがルナ。先に見つけると1点。全体の6割で勝利です。');
   // Named so render can swap kind-aware pause clause (practice must not invent CPU; #94 / parity #90).
   const helpPracticePause = E('p', '', 'ひとりで練習は時間制限なし。ヒントを使うと記録対象外になります。一時停止中はCPUも時計も止まります。');
-  add(instructions, add(E('li'), E('h2', '', 'お題と同じ数字をタップ'), E('p', '', '盤面はいつも5行×8列。1から順番、またはランダムなお題を探します。')));
+  add(instructions, add(E('li'), E('h2', '', 'お題と同じ数字をタップ'),
+    add(E('div', 'festival-example'), E('strong', '', 'お題 3'), E('span', '', '→'), E('b', '', '1'), E('b', '', '3 ✓'), E('b', '', '2')), E('p', '', '盤面はいつも5行×8列。1から順番、またはランダムなお題を探します。')));
   add(instructions, add(E('li'), helpRivalHeading, helpRivalBody));
   add(instructions, add(E('li'), E('h2', '', 'ミスしても、すぐ次へ'), E('p', '', 'まちがいは爆弾の演出でお知らせ。同じマスはすぐ押し直せます。正解後も待ち時間はありません。')));
   add(instructions, add(E('li'), E('h2', '', '練習と休憩も、気軽に'), helpPracticePause));
+  add(instructions, add(E('li'), E('h2', '', 'つづけて正解！'), E('p', '', 'ゲージがあるうちに次も見つけよう。4連鎖で SUPER、7連鎖で FEVER！')));
   const helpBack = button('戻る', 'back', undefined, 'nr-primary');
   add(helpScreen, add(E('div', 'nr-help-card nr-surface'), E('span', 'nr-eyebrow', 'HOW TO PLAY'), E('h1', '', '遊び方'), instructions, E('p', 'nr-muted', 'PC：クリック、または矢印キー＋Enter。Escで一時停止。結果画面はEnter／Spaceでもう一度。スマートフォンは横持ちがおすすめ。'), helpBack));
 
@@ -423,6 +438,9 @@
     const focusedIndex = cells.findIndex(item => item.cell === document.activeElement);
     state = incoming;
     const changedScreen = previousScreen !== state.screen;
+    if (state.screen !== app.dataset.screen) {
+      brandName.textContent = state.screen === 'shiritori' ? '絵しりとり' : '数字さがし';
+    }
     app.dataset.screen = state.screen;
     app.dataset.kind = state.kind;
     app.dataset.reduced = String(state.reduced === true || media.matches);
@@ -431,7 +449,7 @@
     headerContext.textContent = state.screen === 'ready' ? 'ひと目で見つける、ひと勝負。' : `1–${state.max_number} · ${state.mode === 'ordered' ? '順番' : 'ランダム'}${battle ? ' · 対戦' : ' · 練習'}`;
     if (state.screen === 'home') headerContext.textContent = 'ゲームを選ぶ';
     window.chainVoice?.setEnabled(state.sfx && (playing || state.screen === 'finished' || (state.screen === 'shiritori' && ['playing','finished'].includes(state.shiritori?.phase))));
-    if (state.screen === 'shiritori') { headerContext.textContent = '絵しりとり'; shiritori.update(state.shiritori); }
+    if (state.screen === 'shiritori') { headerContext.textContent = 'ことばをつなごう'; shiritori.update(state.shiritori); }
     const debugGestureAvailable = state.screen === 'shiritori' && state.shiritori?.phase === 'intro' && !shiritori?.isOverlayOpen();
     brand.tabIndex = debugGestureAvailable ? 0 : -1;
     brand.style.minHeight = debugGestureAvailable ? '44px' : '';
@@ -649,6 +667,7 @@
     awardBlurb.textContent = battle
       ? '全問先取・ノーミスの特別賞'
       : '全問クリア・ノーミスの特別賞';
+    resultCard.dataset.celebrate = String(!battle || !!state.won);
     resultCard.dataset.perfect = String(!!state.perfect);
     // Record line kinds drive contrast: new-best pill vs muted prior-best vs hint/warn.
     let recordKind = '';

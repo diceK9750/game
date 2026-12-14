@@ -79,6 +79,8 @@
           if (fresh && live && count >= 2) {
             r.burst.textContent = `${i ? 'CPU' : 'YOU'}  ${count}連鎖！${tier===3?' ★ RUSH FEVER!':tier===2?' ✦ HIGH COMBO!':''}`;
             r.burst.dataset.pulse = String(r.flip);
+            if (c.bonus > 0) banner.dataset.bonus = String(c.bonus);
+            else delete banner.dataset.bonus;
             r.until = Date.now() + (motionReduced() ? 2800 : 1000);
           }
         }
@@ -104,7 +106,8 @@
         ? now < entryUntil ? 'entry' : 'active'
         : now < highUntil ? 'high' : 'none';
       fx.dataset.hit = String(live && now < hitUntil);
-      banner.textContent = fx.dataset.phase === 'high' ? 'HIGH COMBO!' : 'RUSH FEVER!';
+      const headline = fx.dataset.phase === 'high' ? 'SUPER!' : 'RUSH FEVER!';
+      if (banner.textContent !== headline) banner.textContent = headline;
     }};
   };
 })();

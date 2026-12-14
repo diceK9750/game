@@ -70,7 +70,15 @@
     const guideMode = E('p', '', '対戦では正解後も連鎖ゲージが残る間は同じ側が続けて回答。ゲージが切れると相手の番です。全札完走・読み詰みは取得枚数で勝敗を決定。回答期限切れは敗北です。');
     const guideBoard = E('p', '', '画面は最大24枚。36・48枚では使った場所に新しい札が登場。開始時には必ず全札をつなぐルートがあります。途中の選び方によっては行き詰まるため、ヒントも活用しよう。山札の補充条件は両者共通です。');
     const guideChain = E('p', '', '正解後、連鎖ゲージがなくなる前に次も正解すると自動で連鎖！猶予は4.5秒から徐々に短くなり、最短1.2秒。ミスで終了します。CPUも同じ条件で連鎖します。連鎖型は連続回答、速攻型は速さを重視。反撃型はあなたの4連鎖後、次のCPUターンだけ強化されます。');
+    function example(id, icon, word) {
+      const art = E('span', '', icon);
+      art.dataset.piece = id;
+      art.setAttribute('aria-hidden', 'true');
+      return add(E('strong'), art, E('span', '', word));
+    }
     const guide = add(E('details', 'sh-guide'), E('summary', '', '遊び方・読み方のルール'),
+      add(E('div', 'festival-example'), example('apple', '🍎', 'りんご'), E('span', '', '→'),
+        example('gorilla', '🦍', 'ごりら'), E('span', '', '→'), example('trumpet', '🎺', 'らっぱ')),
       E('p', '', '絵を1回タップするだけ！必要な頭文字につながる未使用の読み方を自動確定。「ん」終わりは自動で除外します。各絵に頭文字の異なる3種類以上の読み方があります。'),
       guideMode, guideBoard,
       E('p', '', 'ヒントは3回。小さい文字は大きく（ちゃ→や）、長音は直前の文字（ぎたー→た）。濁点は区別。札とことばの再使用はできません。'),
@@ -608,6 +616,7 @@
           item.identity = data.id;
           item.dealFlip = !item.dealFlip;
           const custom = ['daruma', 'top', 'ramune', 'zucchini', 'medaka', 'snow_crab', 'blocks', 'parsley', 'mushroom', 'paint'].includes(data.id);
+          icon.dataset.piece = data.id;
           icon.textContent = custom ? '' : data.icon;
           icon.className = `sh-icon${data.id === 'daruma' ? ' sh-daruma' : ''}${custom ? ` sh-art-${data.id}` : ''}`;
           card.dataset.dealt = replaced ? String(Number(item.dealFlip)) : '';
@@ -647,6 +656,7 @@
         } else pendingCardFocus = null;
       }
       resultTitle.textContent = outcomeTitle;
+      result.dataset.celebrate = String(solo ? s.history.length === s.total : s.winner === 'you');
       result.dataset.perfect = String(perfect);
       result.dataset.victory = String(!solo && perfect && s.winner === 'you');
       result.dataset.mode = solo ? 'solo' : 'battle';
@@ -679,6 +689,7 @@
         log.replaceChildren(...s.history.map(row => {
           const custom = ['daruma', 'top', 'ramune', 'zucchini', 'medaka', 'snow_crab', 'blocks', 'parsley', 'mushroom', 'paint'].includes(row.id);
           const picture = E('span', `sh-history-icon${row.id === 'daruma' ? ' sh-daruma' : ''}${custom ? ` sh-art-${row.id}` : ''}`, custom ? '' : row.icon);
+          picture.dataset.piece = row.id;
           picture.setAttribute('aria-hidden', 'true');
           const title = add(E('strong', '', `${row.relinked ? '↪ つなぎ直し · ' : ''}${row.owner === 'you' ? 'リン' : 'ルナ'}：`), picture, E('span', '', ` ${row.word}`));
           return add(E('li'), title, E('small', '', `読み方：${(row.readings || [row.word]).join(' ／ ')}`));

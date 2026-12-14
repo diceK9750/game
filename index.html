@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#090e19">
-  <title>NUMBER RUSH | 数字さがし・絵しりとり対戦</title>
+  <title>数字さがし＆絵しりとり</title>
   <style>
     * { box-sizing: border-box; }
     html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; background: #090e19; color: #f1f6ed; touch-action: manipulation; }
@@ -12,7 +12,7 @@
     body::before {
       content: ""; position: fixed; inset: 0; pointer-events: none;
       background: linear-gradient(#081321dd, #081321f2),
-        url("assets/backgrounds/lantern-forest.png") center / cover;
+        url("assets/festival/grove.webp") center / cover;
     }
     main {
       position: fixed;
@@ -67,7 +67,7 @@
   <main>
     <header>
       <div class="brand"><span class="brand-mark" aria-hidden="true">✦</span>
-        <div><h1>NUMBER RUSH</h1><p class="subtitle">ひらめきで、一歩先へ。</p></div>
+        <div><h1>数字さがし＆絵しりとり</h1><p class="subtitle">ひらめきで、一歩先へ。</p></div>
         <button id="fullscreen-button" type="button" hidden>全画面</button>
       </div>
       <p id="loading-status" role="status" aria-live="polite">ゲームを準備しています。初回は通信が必要です。</p>
@@ -77,7 +77,7 @@
     </header>
     <p class="hint" id="orientation-hint">画面の開始ボタンを押すと起動します。音が出ます。スマートフォンは横向きがおすすめです。</p>
     <section id="stage" aria-label="絵しりとり・数字さがしゲーム">
-      <div id="game-box"><iframe id="game-frame" title="NUMBER RUSH ゲーム画面" src="player.html?v=shared-arena-114-2&amp;sprites=fullbody-1&amp;audio=startup-2&amp;combo=turn-1&amp;fever=2&amp;perfect=2&amp;readings=2&amp;tactics=2&amp;save=3&amp;art=2&amp;hint=1&amp;ui=2&amp;tap=1&amp;notice=1&amp;inline=1&amp;dictsave=1" width="640" height="360" allow="autoplay; fullscreen" allowfullscreen></iframe></div>
+      <div id="game-box"><iframe id="game-frame" title="数字さがし＆絵しりとり ゲーム画面" src="player.html?v=shared-arena-114-2&amp;sprites=fullbody-1&amp;audio=startup-2&amp;combo=turn-1&amp;fever=2&amp;perfect=2&amp;readings=2&amp;tactics=2&amp;save=3&amp;art=2&amp;hint=1&amp;ui=2&amp;tap=1&amp;notice=1&amp;inline=1&amp;dictsave=1&amp;festival=1" width="640" height="360" allow="autoplay; fullscreen" allowfullscreen></iframe></div>
     </section>
     <footer class="hint">起動後に「絵しりとり」「数字さがし」を選びます。<br>数字さがしの記録はこのブラウザに保存されます（保存が許可されている場合）。</footer>
   </main>
