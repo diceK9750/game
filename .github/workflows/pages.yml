@@ -63,7 +63,12 @@ jobs:
           cp modern_ui.py modern-ui.js modern-ui.css mobile-layout.css character-layout.css _site/
           cp shiritori.py shiritori-ui.js shiritori-ui.css shiritori-dictionary.js rival-cursor.js _site/
           cp timed_chain.py chain-ui.js chain-voice.js _site/
-          cp -r assets _site/
+          # Keep archived voice banks in Git, outside the published site.
+          mkdir -p _site/assets/voices/forest-v1
+          cp -r assets/{backgrounds,characters,festival,shiritori} _site/assets/
+          cp assets/*.js assets/*.css assets/GRAPHICS-V2.md _site/assets/
+          cp assets/voices/README.md _site/assets/voices/
+          cp assets/voices/forest-v1/{you,cpu}-{1,2,3,4,5,6,7,start,win,loss,perfect}.wav assets/voices/forest-v1/you-clear.wav _site/assets/voices/forest-v1/
           touch _site/.nojekyll
       - name: Upload static site
         uses: actions/upload-pages-artifact@v4

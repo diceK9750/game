@@ -163,13 +163,13 @@
       card.addEventListener('pointerdown', event => {
         pointerOwners.get(event.pointerId)?.cancel(event.pointerId);
         released = null;
-        presses.set(event.pointerId, {pointerId:event.pointerId, epoch:interactionEpoch,
+        presses.set(event.pointerId, {pointerId:event.pointerId, type:event.pointerType, epoch:interactionEpoch,
           id:latest?.cards?.[i]?.id, deal:latest?.deal_id});
         pointerOwners.set(event.pointerId, {card, cancel:cancelPress});
       });
       card.addEventListener('pointerup', event => {
         const press = presses.get(event.pointerId);
-        released = press ? {...press, ended:true} : {pointerId:event.pointerId, invalid:true};
+        released = press ? {...press, ended:true, time:event.timeStamp, x:event.clientX, y:event.clientY} : {pointerId:event.pointerId, invalid:true};
         presses.delete(event.pointerId); pointerOwners.delete(event.pointerId);
       });
       card.addEventListener('pointercancel', event => {
@@ -180,7 +180,14 @@
         // those, plus genuinely untracked assistive clicks, without guessing.
         if (event.detail) {
           const knownId = Number.isInteger(event.pointerId) && event.pointerId >= 0;
-          const releasedHere = released && (!knownId || released.pointerId === event.pointerId);
+          // WebKit can follow touch pointerup with a mouse click using a new ID.
+          // Match only a trusted, nearby release on this button. The original
+          // turn, deal and card identity are still checked below.
+          const touchClick = event.isTrusted && event.pointerType === 'mouse' &&
+            released?.type === 'touch' && !presses.size &&
+            event.timeStamp >= released.time && event.timeStamp - released.time < 500 &&
+            Math.hypot(event.clientX - released.x, event.clientY - released.y) <= 4;
+          const releasedHere = released && (!knownId || released.pointerId === event.pointerId || touchClick);
           const activePress = knownId ? presses.get(event.pointerId) :
             presses.size === 1 ? presses.values().next().value : null;
           const tracked = releasedHere ? released : activePress;

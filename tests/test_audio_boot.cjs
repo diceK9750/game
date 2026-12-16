@@ -70,3 +70,24 @@ test('keyboard resume uses capture without consuming native keyboard input',()=>
   assert.equal(prevented,false); assert.equal(stopped,false);
   assert.equal(b.calls.filter(x=>x[0]==='resume').length,2);
 });
+
+test('rejected SDL resume stays local, a touch release can retry an interrupted device', async()=>{
+  const b=boot(), module={};
+  let attempts=0;
+  const Device=class {
+    sampleRate=48000;state='interrupted';
+    createBuffer(){return {};}
+    async resume(){if(++attempts===1)throw Error('blocked');this.state='running';}
+  };
+  const device=new Device();
+  module.SDL2={audioContext:device};
+  assert.ok(b.audio.prepare(module));
+  await device.resume();
+  assert.equal(attempts,1);
+  assert.equal(device.state,'interrupted');
+  assert.ok(b.options.touchend.capture && b.options.touchend.passive);
+  await b.handlers.touchend();
+  assert.equal(device.state,'running');
+  assert.equal(attempts,2);
+  assert.equal(new Device().resume,Device.prototype.resume);
+});

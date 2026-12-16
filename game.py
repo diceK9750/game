@@ -2,7 +2,7 @@
 # author: diceK9750 / Codex
 # desc: Find 1 to 10, 20, 30, or 40 in order or in a shuffled sequence.
 # site: https://dicek9750.github.io/game/
-# version: 12.0
+# version: 12.1
 
 """横持ちブラウザ向けの数字タップゲーム NUMBER RUSH。"""
 
@@ -209,13 +209,30 @@ def prepare_web_audio() -> bool:
     return available
 
 
+def needs_dom_window() -> bool:
+    """SDL2 requires the Gamepad API even with Pyxel's on-screen pad disabled.
+
+    Without it the WASM runtime aborts in SDL_Init, before audio starts.
+    Keep Pyxel's own loop and the existing HTML renderer in that case.
+    """
+    if browser_document is None:
+        return False
+    try:
+        from js import navigator
+        return not callable(getattr(navigator, "getGamepads", None))
+    except ImportError:
+        return False
+
+
 class NumberRush:
     """描画と入力を受け持つPyxelアプリケーション。"""
 
     def __init__(self) -> None:
         self.audio_available = prepare_web_audio()
         # Escape belongs to our pause/help UI, not Pyxel's default quit shortcut.
-        pyxel.init(WIDTH, HEIGHT, title="NUMBER RUSH", fps=FPS, quit_key=pyxel.KEY_NONE)
+        options = {"headless": True} if needs_dom_window() else {}
+        title = getattr(browser_document, "title", "NUMBER RUSH")
+        pyxel.init(WIDTH, HEIGHT, title=title, fps=FPS, quit_key=pyxel.KEY_NONE, **options)
         pyxel.colors.from_list(PALETTE)
         pyxel.mouse(True)
         self.configure_sounds()
@@ -309,7 +326,40 @@ class NumberRush:
         configure_bgm(pyxel.sounds)
         configure_scene_bgm(pyxel.sounds)
 
+    def sync_browser_mix(self) -> None:
+        """Keep Pyxel on its normal timeline as a fallback, never double the mix."""
+        if (browser_document is None or not getattr(self, "audio_available", False)
+                or getattr(self, "_mix_unavailable", False)):
+            return
+        try:
+            root = self.modern_ui.root
+            stage = root.getAttribute("data-grove-audio")
+            requested = stage == "warming" or (stage == "on" and self.modern_ui.ready)
+            original = getattr(self, "_channel_levels", None)
+            if requested and original is None:
+                self._channel_levels = tuple(pyxel.channels[i].gain for i in range(4))
+                for i in range(4):
+                    pyxel.channels[i].gain = 0.0
+            elif not requested and original is not None:
+                for i, gain in enumerate(original):
+                    pyxel.channels[i].gain = gain
+                self._channel_levels = None
+        except Exception:
+            # Roll back even a partially accepted handover on older runtimes.
+            self._mix_unavailable = True
+            for i, gain in enumerate(getattr(self, "_channel_levels", None) or ()):
+                try:
+                    pyxel.channels[i].gain = gain
+                except Exception:
+                    pass
+            try:
+                from js import window
+                window.groveAudio.fallback()
+            except Exception:
+                pass
+
     def update(self) -> None:
+        self.sync_browser_mix()
         if self.update_visibility():
             return
         modern = getattr(self, "modern_ui", None)

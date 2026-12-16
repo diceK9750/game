@@ -19,5 +19,6 @@ test('shared modern graphics use locally shipped, bounded high-resolution assets
     }
   }
   assert.match(css, /background-size: 300% 200%/);
-  assert.match(fs.readFileSync(path.join(__dirname,'../.github/workflows/pages.yml'),'utf8'), /cp -r assets _site/);
+  const pages = fs.readFileSync(path.join(__dirname, '../.github/workflows/pages.yml'), 'utf8');
+  assert.match(pages, /cp -r assets\/\{[^}]*\bbackgrounds\b[^}]*\bcharacters\b[^}]*\} _site\/assets\//);
 });

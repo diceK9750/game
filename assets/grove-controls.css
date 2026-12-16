@@ -1,0 +1,26 @@
+#modern-app .grove-volume[hidden] { display: none; }
+.grove-mixer {
+  box-sizing: border-box; width: min(396px, 94vw); max-height: 94vh;
+  padding: clamp(10px, 3vh, 22px) clamp(14px, 4vw, 26px); margin: auto;
+  background: linear-gradient(155deg, #164857, #061d35); color: #fff8dc;
+  border: 2px solid #fed884; border-radius: 24px; box-shadow: 0 7px 0 #503014, 0 20px 36px #0005;
+  font: 700 16px/1.35 'Yu Gothic', sans-serif;
+  touch-action: pan-y; overscroll-behavior: contain;
+}
+.grove-mixer::backdrop { background: #061526ad; }
+.grove-mixer > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.grove-mixer h2 { font: 400 clamp(16px, 5vw, 21px) Festival, sans-serif; color: #ffe194; margin: 0; }
+.grove-mixer button {
+  min-height: 44px; padding: 6px 16px; border-radius: 22px; border: 2px solid #caf9da;
+  color: #fff; background: #00685b; font: inherit; cursor: pointer;
+}
+.grove-mixer label { display: grid; align-items: center; grid-template-columns: 3.4em 1fr 3em; gap: 8px; }
+.grove-mixer input { margin: 0; width: 100%; height: clamp(44px, 7vh, 62px); accent-color: #ffd461; cursor: pointer; touch-action: none; }
+.grove-mixer :focus-visible { outline: 3px solid #ffe195; outline-offset: 2px; }
+.grove-mixer label span:last-child { color: #ffdf88; font-variant-numeric: tabular-nums; text-align: right; }
+.grove-mixer p { margin: .25em 0 0; color: #d7ece8; font: 600 13px/1.45 'Yu Gothic', sans-serif; }
+.grove-mixer a { color: #ffdf88; overflow-wrap: anywhere; }
+@media (max-height: 360px) {
+  .grove-mixer { font-size: 14px; padding-block: 6px; }
+  .grove-mixer p { font-size: 12px; line-height: 1.25; }
+}

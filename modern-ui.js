@@ -117,6 +117,11 @@
         item.card_id = visible.id; item.deal_id = sh.deal_id;
       }
     }
+    if (!['cell', 'sh_card', 'sfx', 'bgm', 'sh_start', 'start'].includes(action)) {
+      const cue = ['home','title','back','sh_exit','no'].includes(action) ? 'back'
+        : action === 'retry' ? 'replay' : 'select';
+      window.groveAudio?.cue(cue);
+    }
     queue.push(item);
     root.setAttribute('data-modern-commands', JSON.stringify(queue));
   }
@@ -448,6 +453,7 @@
     const playing = state.screen === 'playing', battle = state.kind === 'battle';
     headerContext.textContent = state.screen === 'ready' ? 'ひと目で見つける、ひと勝負。' : `1–${state.max_number} · ${state.mode === 'ordered' ? '順番' : 'ランダム'}${battle ? ' · 対戦' : ' · 練習'}`;
     if (state.screen === 'home') headerContext.textContent = 'ゲームを選ぶ';
+    window.groveAudio?.update(state);
     window.chainVoice?.setEnabled(state.sfx && (playing || state.screen === 'finished' || (state.screen === 'shiritori' && ['playing','finished'].includes(state.shiritori?.phase))));
     if (state.screen === 'shiritori') { headerContext.textContent = 'ことばをつなごう'; shiritori.update(state.shiritori); }
     const debugGestureAvailable = state.screen === 'shiritori' && state.shiritori?.phase === 'intro' && !shiritori?.isOverlayOpen();
@@ -796,6 +802,7 @@
     }
   }
   function fallback() {
+    window.groveAudio?.fallback();
     active = false; app.hidden = true; root.removeAttribute('data-modern-active');
     root.setAttribute('data-modern-ready', 'false');
     setScrollLock(false);

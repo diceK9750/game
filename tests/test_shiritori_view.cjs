@@ -1666,7 +1666,7 @@ test('local picture files are available to Pages without external dependencies',
   const path=require('node:path');
   const css=fs.readFileSync(require.resolve('../shiritori-ui.css'),'utf8');
   const workflow=fs.readFileSync(require.resolve('../.github/workflows/pages.yml'),'utf8');
-  assert.match(workflow,/cp -r assets _site/);
+  assert.match(workflow,/cp -r assets\/\{[^}]*\bshiritori\b[^}]*\} _site\/assets\//);
   for(const name of ['top','ramune','zucchini','medaka','snow_crab','blocks','parsley','mushroom','paint']) {
     assert.ok(css.includes(`assets/shiritori/${name}.svg`));
     const svg=fs.readFileSync(path.join(__dirname,'..','assets','shiritori',`${name}.svg`),'utf8');
@@ -1867,4 +1867,22 @@ test('picture pointer activation rejects a replaced card or changed turn without
   down(14);up(14);card.emit('click',{detail:1});
   assert.equal(queue.length,6,'a fresh pointer works after a cancel');
   card.emit('click',{detail:0});assert.equal(queue.length,7,'keyboard and assistive click stays available');
+});
+
+test('touch release followed by a WebKit mouse click keeps all stale-card protections',()=>{
+  const {view,state,queue}=harness();
+  view.update(state);
+  const card=view.page.querySelectorAll('.sh-card')[0];
+  const touch={pointerType:'touch',pointerId:0,clientX:45.5,clientY:23.5,timeStamp:100};
+  const mouse={pointerType:'mouse',pointerId:1,detail:1,clientX:46,clientY:23,timeStamp:103,isTrusted:true};
+  const press=()=>{card.emit('pointerdown',touch);card.emit('pointerup',touch);};
+  press();card.emit('click',mouse);
+  assert.equal(queue.length,1);
+  for(const patch of [{clientX:100},{timeStamp:620},{isTrusted:false},{pointerType:'pen'}]){
+    press();card.emit('click',{...mouse,...patch});
+  }
+  press();view.update({...state,turn:'cpu'});view.update(state);card.emit('click',mouse);
+  press();view.update({...state,deal_id:19});card.emit('click',mouse);
+  press();card.emit('pointercancel',touch);card.emit('click',mouse);
+  assert.equal(queue.length,1);
 });

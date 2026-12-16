@@ -6,6 +6,19 @@ const vm = require('node:vm');
 
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 
+test('the launch screen, browser titles and player URL match the game release', () => {
+  const version = read('game.py').match(/^# version: (\d+\.\d+(?:\.\d+)?)$/m)[1];
+  const label = 'Ver. ' + version;
+  const index = read('index.html');
+  const player = read('player.html');
+  for (const page of [index, player]) {
+    assert.ok(page.includes('<title>数字さがし＆絵しりとり ' + label + '</title>'));
+  }
+  const src = index.match(/src="(player\.html\?[^"]+)"/)[1].replaceAll('&amp;', '&');
+  assert.equal(new URL(src, 'https://example.org/game/').searchParams.get('release'), version);
+  assert.ok(player.includes('<small id="game-version">' + label + '</small>'));
+});
+
 test('fixture and production both ship the same local art and type', () => {
   for (const page of ['player.html', 'tests/layout-fixture.html']) {
     const html = read(page);

@@ -202,8 +202,9 @@
       choices.replaceChildren(...pending.options.map(c=>{
         const b=localButton('',()=>{
           if (solved) return;
-          if (c.id !== pending.card.id) { answer.textContent='この絵ではないよ。もう一度さがそう！'; return; }
+          if (c.id !== pending.card.id) { globalThis.window?.groveAudio?.cue('miss'); answer.textContent='この絵ではないよ。もう一度さがそう！'; return; }
           collection.discover(c.id,pending.word); solved=true;
+          globalThis.window?.groveAudio?.cue('discovery');
           answer.textContent=`新発見！ ${pending.word} を登録しました。`;
           next.hidden=false; render();
         });

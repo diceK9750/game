@@ -1,11 +1,11 @@
 /* Pyxel 2.9.8 / SDL2 WebAudio startup guard. No UA or sample-rate override. */
 (function () {
-  let context;
+  let context, resumeDevice;
   const diagnostic = {mode: 'pending', requestedRate: null, error: null};
   function resume() {
-    if (!context || context.state !== 'suspended') return;
-    try { Promise.resolve(context.resume()).catch(error => console.warn('[audio] resume deferred', error)); }
-    catch (error) { console.warn('[audio] resume deferred', error); }
+    if (!context || !['suspended', 'interrupted'].includes(context.state)) return;
+    // An explicit user gesture can retry even after a blocked SDL start.
+    return resumeDevice?.(true);
   }
   window.numberRushAudio = {
     diagnostic,
@@ -29,6 +29,23 @@
           }
           return create(channels, length, sampleRate);
         };
+        // SDL also calls resume() itself without handling a rejected Promise.
+        // Contain failures on this one device. Keep its actual state and
+        // allow another attempt on the next gesture, never once per frame.
+        const device = context;
+        const start = device.resume.bind(device);
+        let deferred = false;
+        resumeDevice = async gesture => {
+          if (!gesture && deferred) return;
+          deferred = true;
+          try {
+            await start();
+            deferred = false;
+          } catch (error) {
+            console.warn('[audio] resume deferred', error);
+          }
+        };
+        device.resume = () => resumeDevice(false);
         module.SDL2 ||= {};
         module.SDL2.audioContext = context;
         diagnostic.mode = 'native';
@@ -46,6 +63,8 @@
     }
   };
   document.addEventListener('pointerdown', resume, {passive: true});
+  // iOS may grant playback on release, after the original pointer event.
+  document.addEventListener('touchend', resume, {capture: true, passive: true});
   // Modern UI stops bubbling keydown to Pyxel; listen before it reaches the UI.
   document.addEventListener('keydown', resume, {capture: true});
 })();
