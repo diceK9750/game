@@ -36,6 +36,8 @@ def music_stage_for_progress(completed: int, *, max_number: int = 40) -> int:
 class NumberTapRound:
     """1から指定した最大値までを順番に押す1ラウンドを管理する。"""
 
+    GENERATOR_VERSION = 1
+
     def __init__(
         self,
         *,
@@ -43,12 +45,16 @@ class NumberTapRound:
         rng: random.Random | None = None,
         clock: Callable[[], float] = time.perf_counter,
     ) -> None:
-        if not 1 <= max_number <= BOARD_CELL_COUNT:
+        if type(max_number) is not int or not 1 <= max_number <= BOARD_CELL_COUNT:
             raise ValueError(
                 f"max_number must be between 1 and {BOARD_CELL_COUNT}"
             )
         self.max_number = max_number
-        self._rng = rng or random.Random()
+        self._external_rng = rng
+        self.seed: int | None = None
+        self.history: list[dict] = []
+        self.ready_at = 0.0
+        self.target_mistakes = 0
         self._clock = clock
         self.mode = "ordered"
         self.numbers: list[int] = []
@@ -93,22 +99,40 @@ class NumberTapRound:
     def completed_count(self) -> int:
         return len(self.found_numbers)
 
-    def start(self, mode: str = "ordered") -> None:
+    def start(self, mode: str = "ordered", *, seed: int | None = None) -> None:
         """盤面とお題を並べ替えて、新しいラウンドの計測を開始する。"""
         if mode not in {"ordered", "random"}:
             raise ValueError("mode must be 'ordered' or 'random'")
 
-        self.mode = mode
-        board_cells: list[int | None] = list(range(1, self.max_number + 1))
-        board_cells.extend([None] * (BOARD_CELL_COUNT - self.max_number))
-        self._rng.shuffle(board_cells)
-        self.board_cells = board_cells
-        self.numbers = [number for number in board_cells if number is not None]
-        self.targets = list(range(1, self.max_number + 1))
+        # Keep injected RNG streams intact. Normal rounds can be replayed with
+        # the same Python RNG, generator version, settings and per-round seed.
+        if seed is not None and (type(seed) is not int or self._external_rng is not None):
+            raise ValueError("seed must be an integer and cannot be combined with rng")
+        rng = self._external_rng
+        if rng is None:
+            if seed is None:
+                seed = random.SystemRandom().getrandbits(64)
+            rng = random.Random(seed)
+
+        expected = list(range(1, self.max_number + 1))
+        board_cells = expected + [None] * (BOARD_CELL_COUNT - self.max_number)
+        rng.shuffle(board_cells)
+        numbers = [number for number in board_cells if number is not None]
+        targets = expected.copy()
         if mode == "random":
-            self._rng.shuffle(self.targets)
-            if self.max_number > 1 and self.targets == list(range(1, self.max_number + 1)):
-                self.targets = self.targets[1:] + self.targets[:1]
+            rng.shuffle(targets)
+            if self.max_number > 1 and targets == expected:
+                targets = targets[1:] + targets[:1]
+        if (len(board_cells) != BOARD_CELL_COUNT
+                or any(type(n) is not int for n in numbers + targets)
+                or sorted(numbers) != expected or sorted(targets) != expected):
+            raise ValueError("invalid number board or target order")
+
+        self.mode, self.seed, self._rng = mode, seed, rng
+        self.board_cells, self.numbers, self.targets = board_cells, numbers, targets
+        self.history = []
+        self.ready_at = 0.0
+        self.target_mistakes = 0
         self.target_index = 0
         self.found_numbers = set()
         self.mistakes = 0
@@ -123,18 +147,34 @@ class NumberTapRound:
         if not self.is_playing or self.is_paused:
             return "inactive"
 
-        if number is None:
+        if type(number) is not int or number in self.found_numbers:
             return "empty"
 
         if number != self.current_target:
-            self.mistakes += 1
-            self.chain.miss('you')
+            self._miss()
             return "wrong"
+        return self._claim("you")
 
+    def _miss(self) -> None:
+        self.mistakes += 1
+        self.target_mistakes += 1
+        self.chain.miss('you')
+
+    def _claim(self, owner: str) -> str:
+        return self._record_claim(owner, break_other=False)
+
+    def _record_claim(self, owner: str, *, break_other: bool) -> str:
+        """Use the same hit and duration for the chain, history and feedback."""
+        number = self.current_target
+        now = self.elapsed()
+        self.chain.hit(owner, now, break_other=break_other)
+        self.history.append({"number": number, "owner": owner,
+                             "seconds": max(0.0, now - self.ready_at),
+                             "mistakes": self.target_mistakes})
+        self.ready_at = now
+        self.target_mistakes = 0
         self.found_numbers.add(number)
         self.target_index += 1
-        if not isinstance(self, BattleRound):
-            self.chain.hit('you', self.elapsed())
         if self.target_index == self.max_number:
             self.finished_at = self._clock()
             return "finished"
@@ -178,11 +218,9 @@ class BattleRound(NumberTapRound):
         self.owners = {}
         self.player_points = self.cpu_points = 0
         self.response_times = []
-        self.ready_at = self.cpu_at = 0.0
+        self.cpu_at = 0.0
         self.last_owner = None
         self.last_number = None
-        self.history = []
-        self.target_mistakes = 0
 
     @property
     def goal(self):
@@ -203,17 +241,15 @@ class BattleRound(NumberTapRound):
         # Separate from duel points: never changes the winner or victory line.
         return self.max_number * 100 if self.is_perfect else 0
 
-    def start(self, mode="random"):
-        super().start(mode)
+    def start(self, mode="random", *, seed=None):
+        super().start(mode, seed=seed)
         self.owners = {}
         self.player_points = self.cpu_points = 0
         self.response_times = []
         self.last_owner = self.last_number = None
-        self.history = []
         self._schedule()
 
     def _schedule(self):
-        self.target_mistakes = 0
         # Feedback is visual only: the next target is playable immediately.
         self.ready_at = self.elapsed()
         low, high = self.SPEEDS[self.difficulty]
@@ -249,37 +285,24 @@ class BattleRound(NumberTapRound):
 
     def _claim(self, owner):
         number = self.current_target
-        self.chain.hit(owner, self.elapsed(), break_other=True)
-        self.history.append({"number": number, "owner": owner,
-                             "seconds": max(0.0, self.elapsed() - self.ready_at),
-                             "mistakes": self.target_mistakes})
+        result = self._record_claim(owner, break_other=True)
         self.owners[number] = owner
         self.last_owner, self.last_number = owner, number
         if owner == "you":
             self.player_points += 1
-            self.response_times.append(max(0.0, self.elapsed() - self.ready_at))
+            self.response_times.append(self.history[-1]["seconds"])
         else:
             self.cpu_points += 1
-        result = super().tap(number)
         if not self.is_finished:
             self._schedule()
         return result
 
-    def tap(self, number):
-        if not self.is_playing or self.is_paused:
-            return "inactive"
-        if number is None or number in self.found_numbers:
-            return "empty"
-        if number != self.current_target:
-            self.mistakes += 1
-            self.chain.miss('you')
-            self.target_mistakes += 1
-            # One small penalty per target. Repeated misses cannot snowball.
+    def _miss(self):
+        super()._miss()
+        # One small penalty per target. Repeated misses cannot snowball.
+        if self.target_mistakes == 1:
             now = self.elapsed()
-            if self.target_mistakes == 1:
-                self.cpu_at = min(self.cpu_at, max(now + 0.25, self.cpu_at - 0.3))
-            return "wrong"
-        return self._claim("you")
+            self.cpu_at = min(self.cpu_at, max(now + 0.25, self.cpu_at - 0.3))
 
     def update_cpu(self):
         if (self.is_playing and not self.is_paused

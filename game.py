@@ -2,7 +2,7 @@
 # author: diceK9750 / Codex
 # desc: Find 1 to 10, 20, 30, or 40 in order or in a shuffled sequence.
 # site: https://dicek9750.github.io/game/
-# version: 12.1
+# version: 13.0
 
 """横持ちブラウザ向けの数字タップゲーム NUMBER RUSH。"""
 
@@ -645,11 +645,12 @@ class NumberRush:
             indices.add(self.wrong_cell)
         return indices
 
-    def begin_countdown(self, mode: str) -> None:
+    def begin_countdown(self, mode: str, *, seed=None, ghost=(), daily=False) -> None:
         """盤面を伏せたまま3秒カウントし、同時スタートを準備する。"""
         self.stop_bgm()
         self.selected_mode = mode
         self.storage_saved = progress.save(self)
+        self.pending_challenge = (seed, ghost, daily)
         self.screen = "countdown"
         self.countdown_end_frame = pyxel.frame_count + COUNTDOWN_FRAMES
         self.confirm_action = None
@@ -662,7 +663,11 @@ class NumberRush:
         configure_bgm(pyxel.sounds, battle=self.play_kind == "battle")
         self.round = (BattleRound(max_number=self.selected_max_number, difficulty=self.difficulty)
                       if self.play_kind == "battle" else NumberTapRound(max_number=self.selected_max_number))
-        self.round.start(mode)
+        seed, ghost, daily = getattr(self, "pending_challenge", (None, (), False))
+        self.pending_challenge = (None, (), False)
+        self.round.start(mode, seed=seed)
+        self.ghost_times = ghost
+        self.daily = daily
         self.cursor_cell = next(i for i, n in enumerate(self.round.board_cells) if n is not None)
         self.keyboard_cursor = False
         self.screen = "playing"

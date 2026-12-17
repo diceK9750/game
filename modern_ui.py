@@ -7,10 +7,23 @@ CPU timing exists, so the desktop Pyxel renderer remains a complete fallback.
 
 import json
 import math
+import random
+from datetime import date
 import progress
 
 from game_logic import BattleRound
 from shiritori import ShiritoriRound
+
+
+def challenge_day(value):
+    """Use the player's local calendar date. Reject malformed or unbounded seeds."""
+    if type(value) is not int or not 10000101 <= value <= 99991231:
+        return False
+    try:
+        date(value // 10000, value // 100 % 100, value % 100)
+    except ValueError:
+        return False
+    return True
 
 
 class ModernUI:
@@ -106,6 +119,16 @@ class ModernUI:
                         sh.message = "DEBUG: 認証済みルートの次の絵を表示中"
                     else:
                         sh.message = "DEBUG: この局面の認証済みルートなし"
+            elif action == "sh_daily":
+                sh = app.shiritori
+                if sh.phase == "intro" and sh.mode == "solo" and challenge_day(value):
+                    # The daily solo deal must not advance the regular or CPU stream.
+                    rng, sh.rng = sh.rng, random.Random(value)
+                    try:
+                        sh.start()
+                        sh.daily = value
+                    finally:
+                        sh.rng = rng
             elif action.startswith("sh_"):
                 before = (len(app.shiritori.history), app.shiritori.mistakes)
                 if action == 'sh_card' and ('card_id' in command or 'deal_id' in command):
@@ -146,6 +169,8 @@ class ModernUI:
                 app.difficulty = value
             elif action == "start" and value in ("ordered", "random"):
                 app.begin_countdown(value)
+            elif action == "daily" and app.play_kind == "practice" and challenge_day(value):
+                app.begin_countdown("random", seed=value, daily=True)
             elif action == "help":
                 app.screen = "help"
         elif screen == "playing":
@@ -175,6 +200,17 @@ class ModernUI:
         elif screen == "finished":
             if action == "retry":
                 app.begin_countdown(app.selected_mode)
+            elif (action == "ghost" and app.play_kind == "practice"
+                  and not isinstance(app.round, BattleRound) and app.round.is_finished
+                  and app.round.seed is not None):
+                # Replay just the measured pace. Never supply a target to the UI.
+                total = 0.0
+                times = []
+                for step in app.round.history:
+                    total += step["seconds"]
+                    times.append(total)
+                app.begin_countdown(app.round.mode, seed=app.round.seed, ghost=tuple(times),
+                                    daily=getattr(app, "daily", False))
             elif action == "title":
                 app.clear_feedback()
                 app.screen = "ready"
@@ -218,11 +254,19 @@ class ModernUI:
             end = app.countdown_end_frame if screen == "countdown" else app.resume_end_frame
             countdown = max(1, math.ceil((end - frame_count) / 60))
         left, right = app.character_actions()
+        ghost = getattr(app, "ghost_times", ()) if not battle else ()
         history = []
         if battle and screen in ("finished", "review"):
             history = [{**entry, "seconds": round(entry["seconds"], 2)} for entry in round_.history]
         return {
             "v": 1, "screen": screen, "kind": kind, "difficulty": difficulty,
+            "journal_version": 1,
+            "daily": bool(getattr(app, "daily", False)) if board_visible else False,
+            "ghost": sum(t <= elapsed for t in ghost) if ghost and screen == "playing" else None,
+            "ghost_time": round(ghost[-1], 2) if ghost and screen == "finished" else None,
+            "replay_seed": str(round_.seed) if screen == "finished" and round_.seed is not None else None,
+            "slowest": (max(round_.history, key=lambda row: row["seconds"])["number"]
+                        if screen == "finished" and not battle and round_.history else None),
             "chain": round_.chain.snapshot(round_.elapsed()) if uses_round else {},
             "max_number": count, "mode": mode, "bgm": bool(app.bgm_on),
             "sfx": bool(app.sfx_on), "reduced": bool(app.reduced_motion),

@@ -79,16 +79,22 @@
     const guide = add(E('details', 'sh-guide'), E('summary', '', '遊び方・読み方のルール'),
       add(E('div', 'festival-example'), example('apple', '🍎', 'りんご'), E('span', '', '→'),
         example('gorilla', '🦍', 'ごりら'), E('span', '', '→'), example('trumpet', '🎺', 'らっぱ')),
-      E('p', '', '絵を1回タップするだけ！必要な頭文字につながる未使用の読み方を自動確定。「ん」終わりは自動で除外します。各絵に頭文字の異なる3種類以上の読み方があります。'),
+      E('p', '', '絵をタップで自動回答。各絵に頭文字の違う読みが3種類以上！ りんごなら「くだもの」などの連想語も。「ん」終わりは自動で除外。'),
       guideMode, guideBoard,
       E('p', '', 'ヒントは3回。小さい文字は大きく（ちゃ→や）、長音は直前の文字（ぎたー→た）。濁点は区別。札とことばの再使用はできません。'),
       guideChain);
     const start = button('はじめる', 'sh_start', undefined, 'nr-primary');
-    const startGroup = add(E('div', 'sh-actions sh-start-actions'), start);
+    const daily = button('日替わり', 'sh_daily', undefined, 'trail-daily');
+    const openings = [button('初級', 'sh_solo_easy', true), button('ふつう', 'sh_solo_easy', false)];
+    const soloChoice = add(E('div', 'trail-opening'),
+      E('h2', 'nr-field-label', 'はじめの一手'),
+      add(E('div', 'sh-actions'), ...openings),
+      E('p', 'sh-setting-note', '初級は最初の一手を選びやすく。'));
+    const startGroup = add(E('div', 'sh-actions sh-start-actions'), start, daily);
     add(setup, E('div', 'nr-setup-heading', '絵しりとりのチャレンジ'),
       add(E('div', 'sh-config sh-mode-settings'), E('h2', 'nr-field-label', '遊び方'), modeGroup, modeHint,
         E('h2', 'nr-field-label', '絵の総枚数'), countGroup, countHint),
-      add(E('div', 'sh-config sh-rival-settings'), levels, styles),
+      add(E('div', 'sh-config sh-rival-settings'), levels, styles, soloChoice),
       startGroup);
     add(intro, hero, setup);
     if (settingsControls) setup.append(settingsControls());
@@ -200,7 +206,7 @@
         command('sh_card', i);
       });
       const icon = E('span', 'sh-icon'), mark = E('small'); icon.setAttribute('aria-hidden', 'true');
-      const hintLabel = E('span', 'sh-hint-label', '◆ ヒント'); hintLabel.hidden = true; hintLabel.setAttribute('aria-hidden', 'true');
+      const hintLabel = E('span', 'sh-hint-label', 'ヒント'); hintLabel.hidden = true; hintLabel.setAttribute('aria-hidden', 'true');
       add(card, icon, mark, hintLabel); board.append(card); return {card, icon, mark, hintLabel, identity:null};
     });
     const hint = button('ヒント', () => {
@@ -522,6 +528,12 @@
       pressed(styleButtons, styleValues, s.rival_style || 'chain');
       modeHint.textContent = solo ? '時間無制限。自分のペースで最後までつなごう。' : '正解後は連鎖ゲージが切れるまで同じ側が続けて回答！';
       countHint.textContent = s.total > 24 ? `画面24枚＋山札${s.total - 24}枚。使った場所に補充。` : `${s.total}枚を並べてスタート。補充なし。`;
+      daily.hidden = !solo || typeof s.solo_easy !== 'boolean';
+      soloChoice.hidden = daily.hidden || s.total !== 12;
+      pressed(openings, [true, false], s.solo_easy);
+      if (solo && !daily.hidden) {
+        guideMode.textContent += ' 日替わりは同じ日・枚数・難しさで同じ並び。';
+      }
       levels.hidden = solo;
       styles.hidden = solo;
       limit.textContent = `通常の回答期限${s.limit}秒。誤答は−3秒。`;
@@ -699,6 +711,9 @@
           picture.dataset.piece = row.id;
           picture.setAttribute('aria-hidden', 'true');
           const title = add(E('strong', '', `${row.relinked ? '↪ つなぎ直し · ' : ''}${row.owner === 'you' ? 'リン' : 'ルナ'}：`), picture, E('span', '', ` ${row.word}`));
+          if (row.readings?.length && row.word !== row.readings[0]) {
+            title.append(E('span', 'trail-alias', '（' + row.readings[0] + 'の絵）'));
+          }
           return add(E('li'), title, E('small', '', `読み方：${(row.readings || [row.word]).join(' ／ ')}`));
         }));
       }

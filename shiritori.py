@@ -997,10 +997,16 @@ def _readings_from(card, required):
 
 def chain_moves(cards, required, seen):
     """Pure legal-move enumeration; None is a consumed board slot."""
-    required = head(required)
-    seen = {normalize_reading(w) for w in seen}
-    return [(i, word) for i, card in enumerate(cards) if card is not None
-            for word, key in _readings_from(card, required) if key not in seen]
+    return list(_legal_moves(cards, head(required), {normalize_reading(w) for w in seen}))
+
+
+def _legal_moves(cards, required, seen):
+    """Internal search states already contain canonical kana and reading keys."""
+    for i, card in enumerate(cards):
+        if card is not None:
+            for word, key in _readings_from(card, required):
+                if key not in seen:
+                    yield i, word
 
 
 # Keep initial certified deals stable; these aliases remain playable and discoverable.
@@ -1095,17 +1101,22 @@ def improve_48_new_cards(route, seed, snapshot):
 
 def chain_step(cards, stock, seen, move):
     """Simulate the real refill/rescue rules without touching the live round."""
+    return _step(cards, stock, frozenset(normalize_reading(w) for w in seen), move)
+
+
+def _step(cards, stock, seen, move):
+    """Carry normalized keys forward and stop a rescue check at its first move."""
     i, word = move
     cards, stock = list(cards), list(stock)
-    seen = {normalize_reading(w) for w in seen} | {normalize_reading(word)}
+    seen = seen | {normalize_reading(word)}
     required = tail(word)
     cards[i] = stock.pop(0) if stock else None
-    if cards[i] is not None and not chain_moves(cards, required, seen):
+    if cards[i] is not None and not any(_legal_moves(cards, required, seen)):
         for j, card in enumerate(stock):
-            if chain_moves((card,), required, seen):
+            if any(_legal_moves((card,), required, seen)):
                 cards[i], stock[j] = card, cards[i]
                 break
-    return tuple(cards), tuple(stock), required, frozenset(seen)
+    return tuple(cards), tuple(stock), required, seen
 
 
 def longest_chain_move(cards, stock, required, seen, node_budget=4096):
@@ -1116,11 +1127,15 @@ def longest_chain_move(cards, stock, required, seen, node_budget=4096):
     """
     required = head(required)
     initial = (tuple(cards), tuple(stock), required, frozenset(normalize_reading(w) for w in seen))
-    candidates = chain_moves(initial[0], required, initial[3])
+    candidates = list(_legal_moves(initial[0], required, initial[3]))
     if not candidates:
         return None, {"length": 0, "perfect": False, "exact": True, "nodes": 0, "route": ()}
     remaining = sum(c is not None for c in cards) + len(stock)
-    per_move = max(1, node_budget // len(candidates))
+    per_move = node_budget // len(candidates)
+    if per_move < 1:
+        # No fair lookahead fits. Only the legal first move has been proved.
+        return candidates[0], {"length": 1, "perfect": remaining == 1,
+                               "exact": remaining == 1, "nodes": 0, "route": (candidates[0],)}
     best_move, best_length, total_nodes, all_exact = candidates[0], 0, 0, True
     best_route = ()
     for move in candidates:
@@ -1135,10 +1150,10 @@ def longest_chain_move(cards, stock, required, seen, node_budget=4096):
             nodes += 1
             board, deck, head, words = state
             bound = sum(c is not None for c in board) + len(deck)
-            options = chain_moves(board, head, words)
+            options = _legal_moves(board, head, words)
             best, exact = (), True
             for option in options:
-                suffix, complete = search(chain_step(board, deck, words, option))
+                suffix, complete = search(_step(board, deck, words, option))
                 route = (option,) + suffix
                 if len(route) > len(best):
                     best = route
@@ -1153,7 +1168,7 @@ def longest_chain_move(cards, stock, required, seen, node_budget=4096):
                 memo[state] = best
             return best, exact
 
-        suffix, exact = search(chain_step(initial[0], initial[1], initial[3], move))
+        suffix, exact = search(_step(initial[0], initial[1], initial[3], move))
         route = (move,) + suffix
         length = len(route)
         total_nodes += nodes
@@ -1164,6 +1179,51 @@ def longest_chain_move(cards, stock, required, seen, node_budget=4096):
         if length == remaining:
             return move, {"length": length, "perfect": True, "exact": True, "nodes": total_nodes, "route": route}
     return best_move, {"length": best_length, "perfect": False, "exact": all_exact, "nodes": total_nodes, "route": best_route}
+
+
+def _second_opening(route, seed, by_id, budget=4096):
+    """Prove a different first picture can finish this stock-free deal.
+
+    The primary route is verified by start(). Only a full second witness
+    counts. Exhausting the budget leaves the question open.
+    """
+    board = tuple(by_id[key] for key, _ in route)
+    seen = frozenset((normalize_reading(seed),))
+
+    def finish(cards, deck, required, words):
+        nonlocal budget
+        if not any(cards):
+            return True
+        if budget <= 0:
+            return False
+        budget -= 1
+        for move in _legal_moves(cards, required, words):
+            if finish(*_step(cards, deck, words, move)):
+                return True
+            if not budget:
+                break
+        return False
+
+    for move in _legal_moves(board, tail(seed), seen):
+        # Board order here follows the original certificate, before shuffle.
+        if board[move[0]][0] != route[0][0] and finish(*_step(board, (), seen, move)):
+            return True
+    return False if budget else None
+
+
+def _easy_solo_deal(route, seed, by_id, rng):
+    """Prefer the existing deal and prompt. Do not advance the round RNG."""
+    if _second_opening(route, seed, by_id):
+        return seed, route
+    retry = random.Random(0)
+    retry.setstate(rng.getstate())
+    for attempt in range(6):
+        prompt = seed if attempt < 3 else retry.choice(CARDS)[2][0]
+        candidate = starting_route(tail(prompt), 12, {prompt}, retry)
+        if candidate and _second_opening(candidate, prompt, by_id):
+            return prompt, candidate
+    # The established 12-card ring also admits a win starting with bird.
+    return 'トースト', [(key, by_id[key][2][0]) for key in PERFECT_RING[:12]]
 
 
 class PerfectStep(NamedTuple):
@@ -1208,6 +1268,9 @@ class ShiritoriRound:
     def __init__(self, difficulty="normal", rng=None, clock=None, mode="battle", total=24,
                  rival_style="chain"):
         self.rng = rng or random.Random()
+        self.solo_easy = None  # Inherit the previous choice until explicitly set for solo.
+        self.daily = None
+        self.missed_heads = {}
         self.clock = clock or time.monotonic
         self.difficulty = difficulty if difficulty in ("easy", "normal", "hard") else "normal"
         self.rival_style = rival_style if rival_style in self.RIVAL_STYLE_LABELS else 'chain'
@@ -1256,6 +1319,8 @@ class ShiritoriRound:
         self.chain = TimedChain(self.clock())
 
     def start(self):
+        self.daily = None
+        self.missed_heads = {}
         self.chain = TimedChain(self.clock())
         self.counter_ready = self.counter_active = False
         self.counter_event = 0
@@ -1308,6 +1373,8 @@ class ShiritoriRound:
                 route_words = list(self.rng.choice(FALLBACK_48_ROUTES))
             else:
                 route_words = [(key, by_id[key][2][0]) for key in PERFECT_RING[:self.total]]
+        if self.total == 12 and self.mode == 'solo' and self.easy_opening:
+            seed, route_words = _easy_solo_deal(route_words, seed, by_id, self.rng)
         chosen = [by_id[key] for key, _ in route_words]
         self.cards, self.stock = chosen[:24], chosen[24:]
         self.rng.shuffle(self.cards)
@@ -1340,6 +1407,10 @@ class ShiritoriRound:
         self.initial_perfect_route = self.perfect_route
         self.deal_id += 1
         self.revision += 1
+
+    @property
+    def easy_opening(self):
+        return self.difficulty == "easy" if self.solo_easy is None else self.solo_easy
 
     def moves(self):
         return chain_moves(tuple(None if i in self.used else c for i, c in enumerate(self.cards)),
@@ -1730,6 +1801,9 @@ class ShiritoriRound:
             self.counter_ready = self.counter_active = False
         elif action == "total" and self.phase == "intro" and type(value) is int and value in (12, 24, 36, 48):
             self.total = value
+        elif (action == "solo_easy" and self.phase == "intro" and self.mode == "solo"
+              and self.total == 12 and type(value) is bool):
+            self.solo_easy = value
         elif action == "difficulty" and self.phase == "intro" and isinstance(value, str) and value in ("easy", "normal", "hard"):
             self.difficulty = value
             self.limit = {"easy": 30, "normal": 20, "hard": 12}[value]
@@ -1788,6 +1862,7 @@ class ShiritoriRound:
                 else:
                     in_battle_combo = self.mode == "battle" and self.combo_owner == "you"
                     self.mistakes += 1
+                    self.missed_heads[self.required] = self.missed_heads.get(self.required, 0) + 1
                     self.miss_card = value
                     self.miss_until = self.clock() + MISS_OUTLINE_SECONDS
                     if in_battle_combo:
@@ -1844,6 +1919,8 @@ class ShiritoriRound:
                 "cpu_progress": max(0, min(1, 1-max(0, self.cpu_due-self.clock())/self.cpu_delay())) if self.phase == "playing" and self.turn == "cpu" and self.mode == "battle" else 0,
                 "last_word": self.last_word, "remaining": round(self.remaining(), 1) if self.phase in ("playing", "paused") else 0,
                 "limit": self.limit, "difficulty": self.difficulty,
+                "solo_easy": self.easy_opening, "daily": self.daily,
+                "missed_heads": dict(self.missed_heads) if self.phase == "finished" else {},
                 "rival_style": self.rival_style, "rival_style_label": self.RIVAL_STYLE_LABELS[self.rival_style],
                 "counter_ready": self.counter_ready if self.mode == 'battle' else False,
                 "counter_active": self.counter_active if self.mode == 'battle' else False,

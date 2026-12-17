@@ -186,5 +186,35 @@ try {
   await audioPage.locator('#second').click();
   assert.equal(await audioPage.evaluate(()=>window.resumeCalls),4,'pointer still resumes audio');
 } finally { await audioPage.close(); }
+// Small 24-slot boards used to wrap the hint over the picture or clip it.
+const compact = await p.evaluate(() => snapshot('shiritori', 'solo', 'play'));
+compact.shiritori.hint = 2;
+for (const [width, height] of [[320, 568], [390, 844], [568, 320], [844, 390]]) {
+  await p.locator('#fixture').evaluate((el, [w, h]) => {
+    el.style.width = (w - 8) + 'px';
+    el.style.height = (h - 8) + 'px';
+  }, [width, height]);
+  await f.evaluate(s => document.documentElement.dataset.modernState = JSON.stringify(s), compact);
+  const hinted = f.locator('.sh-card[data-hint=true]');
+  await hinted.waitFor();
+  await f.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(await hinted.evaluate(card => {
+    const label = card.querySelector('.sh-hint-label');
+    const box = card.getBoundingClientRect(), rect = label.getBoundingClientRect();
+    const range = new Range();
+    range.selectNodeContents(label);
+    return label.textContent.includes('ヒント') && range.getClientRects().length === 1 &&
+      rect.width > 0 && rect.left >= box.left && rect.right <= box.right &&
+      rect.top >= box.top && rect.bottom <= box.bottom && rect.height < box.height / 2 &&
+      card.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
+  }), true, 'unclipped, tappable single-line hint at ' + width + 'x' + height);
+}
+await cards.nth(0).focus();
+const clicks = await f.evaluate(() => window.testClicks);
+await p.keyboard.down('Enter');
+await p.keyboard.down('Enter');
+await p.keyboard.up('Enter');
+assert.equal(await f.evaluate(() => window.testClicks), clicks + 1, 'holding Enter activates only once');
+console.log('PASS real DOM: compact picture hints and held Enter');
 console.log('PASS real DOM: CPU recovery, same-turn claimed, intentional focus, pointer cancellation, stale touch, solo refill/reduced-motion, pause/navigation');
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});

@@ -1,0 +1,77 @@
+#modern-app .nr-toolbar .trail-open {
+  min-height: 44px; padding: 6px 12px; font-size: clamp(12px,1.3vw,16px);
+  color: #fff1be; border-color: #ffd37a; white-space: nowrap;
+}
+#modern-app .nr-start-group:has(.trail-daily:not([hidden])) {
+  grid-template-columns: repeat(3, minmax(0,1fr));
+}
+#modern-app .nr-start-group:has(.trail-daily:not([hidden])) button {
+  text-align: center; padding-inline: 3px; min-width: 0;
+}
+#modern-app .nr-start-group:has(.trail-daily:not([hidden])) strong { font-size: clamp(12px,1.36vw,17px); }
+#modern-app .nr-setup button.trail-daily {
+  background: linear-gradient(#147b80,#06515c); border-color: #9dede0; color: white;
+}
+#modern-app .sh-start-actions:has(.trail-daily:not([hidden])) button {
+  padding-inline: 3px; min-width: 0; font-size: clamp(12px,1.5vw,18px);
+}
+#modern-app .trail-ghost { color: #a7fff0; border-color: #78daca91; min-height:44px; }
+#modern-app .trail-alias { color: #a7fff0; font-size: .9em; }
+#modern-app .trail-opening .nr-button { min-height: 44px; }
+.trail-book {
+  box-sizing: border-box; margin: auto; width: min(94vw, 480px); max-height: 92vh;
+  padding: 0 clamp(12px, 3vw, 22px) 15px; overflow: auto; overscroll-behavior: contain;
+  color: #fff6de; background: linear-gradient(155deg,#16565c,#0a293d 70%);
+  border: 2px solid #ffd981; border-radius: 22px; box-shadow: 0 5px #69401e, 0 16px 60px #03111e88;
+  text-align: left; font: 650 clamp(13px,2.8vw,15px)/1.55 'Yu Gothic',system-ui,sans-serif;
+  touch-action: pan-y; overflow-wrap: anywhere;
+}
+.trail-book::backdrop { background: #031528bd; }
+.trail-row { display: flex; align-items: center; gap: 8px; }
+.trail-book .trail-row:first-child {
+  position: sticky; top: 0; margin: 0 -4px; background: #124650; z-index: 1;
+  padding: 8px 4px; justify-content: space-between;
+}
+.trail-book h2 { color:#ffdf91; font: 400 22px Festival,sans-serif; margin: 0; }
+.trail-book button {
+  flex: 1; color: #d0e5e4; background: #082a3d; font: inherit; font-weight: bold;
+  cursor:pointer; border:1px solid #78c0be66; border-radius: 14px; min-height: 44px;
+}
+.trail-book .trail-row:first-child button { flex: none; padding: 4px 15px; }
+.trail-book button[aria-pressed="true"] {
+  background: linear-gradient(#fff2be,#ffca5b); color:#502710; border-color: #fff2ca;
+  box-shadow: inset 0 -3px #d99032;
+}
+.trail-book button:focus-visible { outline: 3px solid #7bfdeb; outline-offset: 1px; }
+.trail-book i { display:inline-block; height: 26px; width: 26px; margin-right: 5px; vertical-align: middle;
+  background: url('festival/pieces.webp') var(--piece) / 1200% 900%; }
+.trail-book h3 { font-size: 1.06em; margin: 14px 0 8px; color:#ffe1a2; }
+.trail-book p { font-size: .9em; color:#d2e7e7; margin: 8px 0 12px; }
+.trail-book .trail-tip { padding: 10px; border-radius: 12px; background:#052635; color:#aeffed; font-size:1em; }
+.trail-book .trail-warning { color: #ffdf91; }
+.trail-badges { display: flex; flex-wrap:wrap; gap:5px; font-size:.86em; }
+.trail-badges span { padding: 5px; border-radius: 8px; background: #081f36; color:#bbd4d9; }
+.trail-badges span[data-earned="true"] { color: #ffdd80; background: #66401f; }
+.trail-entry { border-top:1px solid #93cfd333; padding-top:8px; }
+.trail-entry p { margin: 1px 0 8px; }
+@media (max-width: 600px), (max-height: 440px) {
+  #modern-app .nr-start-group:has(.trail-daily:not([hidden])) span { display: none; }
+  #modern-app .sh-start-actions:has(.trail-daily:not([hidden])) button { font-size: 12px !important; }
+  #modern-app .sh-start-actions:has(.trail-daily:not([hidden])) button:first-child { flex: 1.45; }
+}
+@media (orientation: landscape) and (max-height: 320px) {
+  /* The festival's two-column hero hid the hero but still reserved its column. */
+  #modern-app .nr-ready.sh-ready { grid-template-columns: minmax(0,1fr); }
+  #modern-app .sh-ready .trail-opening { grid-column: 1 / -1; }
+  #modern-app .sh-ready .trail-opening .nr-button { padding: 2px; }
+  #modern-app .nr-ready:not(.sh-ready) .nr-start-group:has(.trail-daily:not([hidden])) {
+    grid-area: difficulty; align-self: center;
+  }
+  #modern-app .nr-ready:not(.sh-ready) .nr-start-group:has(.trail-daily:not([hidden])) ~ .nr-settings {
+    grid-column: 1 / -1; grid-row: 3;
+  }
+}
+@media (orientation: landscape) and (max-width: 730px) {
+  #modern-app .nr-ready:not(.sh-ready):has(.trail-daily:not([hidden])) { grid-template-columns: 1fr; }
+  #modern-app .nr-ready:not(.sh-ready):has(.trail-daily:not([hidden])) > .nr-intro { display: none; }
+}

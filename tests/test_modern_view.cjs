@@ -2484,3 +2484,37 @@ test('keypress stays inside the modern UI without cancelling native activation',
   b.app.emit('keypress', {key:'Enter', stopPropagation(){stopped++}, preventDefault(){prevented++}});
   assert.equal(stopped,1); assert.equal(prevented,0);
 });
+
+test('held Enter cannot select another number, a refill, or replay after a screen change', () => {
+  const b = browserHarness();
+  for (const screen of ['playing', 'shiritori', 'finished']) {
+    b.render(screen, screen === 'shiritori' ? {shiritori: {phase: 'playing'}} : {});
+    for (const [key, repeat, blocked] of [['Enter', true, true], ['Enter', false, false],
+      ['ArrowRight', true, false]]) {
+      let cancelled = false;
+      if (screen === 'playing') b.cells()[0].focus();
+      b.app.emit('keydown', {key, repeat, preventDefault() { cancelled = true; }});
+      if (key === 'Enter') assert.equal(cancelled, blocked, screen);
+      else if (screen === 'playing') assert.equal(b.document.activeElement, b.cells()[1]);
+    }
+  }
+});
+
+test('visible numbers cannot occupy two cells, while empty spaces may repeat', () => {
+  const s = state();
+  s.cells[2].n = s.cells[15].n = null;
+  assert.ok(parseState(JSON.stringify(s)));
+  s.cells[25].n = s.cells[3].n;
+  assert.equal(parseState(JSON.stringify(s)), null);
+});
+
+test('holding Escape cannot immediately resume the just-paused search', () => {
+  const b = browserHarness();
+  b.render('playing');
+  b.app.emit('keydown', {key: 'Escape'});
+  b.render('confirm', {confirm_action: 'pause', cells: []});
+  b.app.emit('keydown', {key: 'Escape', repeat: true});
+  assert.deepEqual(Array.from(b.queue(), c => c.action), ['pause']);
+  b.app.emit('keydown', {key: 'Escape', repeat: false});
+  assert.deepEqual(Array.from(b.queue(), c => c.action), ['pause', 'yes']);
+});

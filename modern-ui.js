@@ -13,6 +13,10 @@
       if (!boardVisible && state.cells == null) state.cells = [];
       if (!Array.isArray(state.cells) || (boardVisible ? state.cells.length !== 40 : state.cells.length !== 0)) return null;
       if (state.cells.some(cell => !cell || !(cell.n === null || (Number.isInteger(cell.n) && cell.n >= 1 && cell.n <= 40)))) return null;
+      if (boardVisible) {
+        const numbers = state.cells.filter(cell => cell.n !== null).map(cell => cell.n);
+        if (new Set(numbers).size !== numbers.length) return null;
+      }
       return state;
     } catch { return null; }
   }
@@ -107,6 +111,10 @@
     if (queue.length >= 128) return;
     sequence = Math.max(sequence, integer(state.ack), ...queue.map(c => c.id)) + 1;
     const item = {id: sequence, action};
+    if (action === 'daily' || action === 'sh_daily') {
+      const day = new Date();
+      value = day.getFullYear() * 10000 + (day.getMonth() + 1) * 100 + day.getDate();
+    }
     if (value !== undefined) item.value = value;
     if (index !== undefined) item.index = index;
     // Capture the picture visible at input time, not a later refill occupying
@@ -273,7 +281,9 @@
   add(ordered, E('strong', '', '1から順番'), E('span', '', '小さい数字から、すばやく →'));
   const random = button('', 'start', 'random', 'nr-secondary');
   add(random, E('strong', '', 'ランダム'), E('span', '', 'お題を見て、見つけよう →'));
-  add(startGroup, ordered, random); setup.append(startGroup);
+  const daily = button('', 'daily', undefined, 'trail-daily');
+  add(daily, E('strong', '', '日替わり'), E('span', '', '今日のランダムに挑戦'));
+  add(startGroup, ordered, random, daily); setup.append(startGroup);
   const settings = E('div', 'nr-settings');
   const sfx = button('効果音 ON', 'sfx', undefined, 'nr-setting');
   const motion = button('演出 通常', 'motion', undefined, 'nr-setting');
@@ -397,6 +407,8 @@
   add(instructions, add(E('li'), E('h2', '', 'ミスしても、すぐ次へ'), E('p', '', 'まちがいは爆弾の演出でお知らせ。同じマスはすぐ押し直せます。正解後も待ち時間はありません。')));
   add(instructions, add(E('li'), E('h2', '', '練習と休憩も、気軽に'), helpPracticePause));
   add(instructions, add(E('li'), E('h2', '', 'つづけて正解！'), E('p', '', 'ゲージがあるうちに次も見つけよう。4連鎖で SUPER、7連鎖で FEVER！')));
+  add(instructions, add(E('li'), E('h2', '', '前の自分と競おう'),
+    E('p', '', 'ひとりで練習の「日替わり」は、同じ日に同じ範囲を選ぶと同じランダム問題。クリア後は同じ配置で前回のペースと競えます。成長ノートにはヒントを使った局も残ります。')));
   const helpBack = button('戻る', 'back', undefined, 'nr-primary');
   add(helpScreen, add(E('div', 'nr-help-card nr-surface'), E('span', 'nr-eyebrow', 'HOW TO PLAY'), E('h1', '', '遊び方'), instructions, E('p', 'nr-muted', 'PC：クリック、または矢印キー＋Enter。Escで一時停止。結果画面はEnter／Spaceでもう一度。スマートフォンは横持ちがおすすめ。'), helpBack));
 
@@ -414,11 +426,12 @@
   add(award, E('span', '', '✦ PERFECT BONUS ✦'), awardValue, awardBlurb);
   const record = E('p', 'nr-record');
   const reviewButton = button('対戦を振り返る', 'review', undefined, 'nr-quiet');
+  const ghost = button('前の自分と競う · 同じ配置', 'ghost', undefined, 'nr-quiet trail-ghost');
   const resultRetry = button('もう一度遊ぶ', 'retry', undefined, 'nr-primary');
   const resultTitleButton = button('モード選択', 'title', undefined, 'nr-secondary');
   const resultCard = add(E('div', 'nr-result-card nr-surface'), resultTag, resultTitle,
     add(E('div', 'nr-result-duo'), resultRin.wrap, resultScore, resultKoh.wrap), resultCopy, resultStats, award, record,
-    add(E('div', 'nr-result-actions'), resultRetry, resultTitleButton), reviewButton);
+    add(E('div', 'nr-result-actions'), resultRetry, resultTitleButton), reviewButton, ghost);
   finished.append(resultCard);
 
   const review = section('review', 'nr-centered');
@@ -435,6 +448,7 @@
   }
   const shiritori = window.createShiritoriView?.({section, E, add, button, portrait, command, settingsControls, onNavigationChange: update});
   if (shiritori) screenMap.shiritori = shiritori.page;
+  const trail = window.createTrail?.(topControls);
   const allPortraits = [[heroRin, 'left'], [heroKoh, 'right'], [playRin, 'left'], [playKoh, 'right'], [resultRin, 'left'], [resultKoh, 'right']];
   function select(buttons, values, value) { buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(values[i] === value))); }
   function update() {
@@ -518,6 +532,9 @@
     prevSetupChoice = setupChoice;
     select(kindButtons, ['battle', 'practice'], state.kind); select(rangeButtons, [10, 20, 30, 40], state.max_number); select(levelButtons, ['easy', 'normal', 'hard'], state.difficulty);
     difficultyWrap.hidden = !battle;
+    daily.hidden = battle || state.journal_version !== 1;
+    ghost.hidden = battle || !state.replay_seed;
+    trail?.update(state);
     kindDescription.textContent = battle ? `先に見つけると1点。${state.goal || Math.ceil(state.max_number * .6)}点以上で勝利！` : '自分のペースで、すべての数字を見つけよう。';
     // Practice has no rival — ready intro must not say ライバル (parity pause #90).
     introCopy.textContent = battle
@@ -555,6 +572,9 @@
     heroKoh.wrap.hidden = !battle; heroVersus.hidden = !battle;
     playKoh.wrap.hidden = !battle; resultKoh.wrap.hidden = !battle;
     elapsed.textContent = formatTime(state.elapsed); completed.textContent = `${integer(state.completed)} / ${state.max_number}`;
+    if (playing && !battle && Number.isInteger(state.ghost)) {
+      completed.textContent = youValue + '・前回 ' + state.ghost;
+    }
     mistakes.textContent = integer(state.mistakes); streak.textContent = `${integer(state.streak)} 連続`;
     timedChain?.update(state.chain, battle, playing, state.screen === 'finished');
     progressTrack.setAttribute('aria-valuemin', '0'); progressTrack.setAttribute('aria-valuemax', String(state.max_number)); progressTrack.setAttribute('aria-valuenow', String(integer(state.completed)));
@@ -696,6 +716,19 @@
       record.textContent += ' このブラウザに保存できませんでした。記録はページを閉じると失われる場合があります。';
       if (recordKind !== 'new') recordKind = 'warn';
     }
+    if (state.screen === 'finished' && state.journal_version === 1) {
+      const attempts = youValue + integer(state.mistakes);
+      const accuracy = attempts ? Math.round(100 * youValue / attempts) + '%' : '未回答';
+      resultMiss.textContent = integer(state.mistakes) + '回・' + accuracy;
+      resultMiss.parentElement.firstElementChild.textContent = 'ミス・正答率';
+      if (Number.isFinite(state.ghost_time)) {
+        const delta = Math.round((state.ghost_time - state.elapsed) * 100);
+        const gap = (Math.abs(delta) / 100).toFixed(2);
+        ghost.textContent = (delta ? gap + (delta > 0 ? '秒短縮' : '秒遅れ') : '同タイム') + ' · また競う';
+      } else {
+        ghost.textContent = '前の自分と競う · 同じ配置';
+      }
+    }
     record.dataset.record = recordKind;
     reviewButton.hidden = !battle;
     if (state.screen === 'review') {
@@ -711,6 +744,12 @@
       }
       const own = rows.filter(row => row.owner === 'you');
       reviewSummary.textContent = own.length ? `あなたが見つけた数字：${own.length}個。最速 ${formatTime(Math.min(...own.map(row => finite(row.seconds))))}。青があなた、ピンクがCPUです。` : 'ピンクがCPUの獲得した数字です。ゆったりモードで練習してみよう。';
+    }
+    if (state.screen === 'review' && state.history?.length) {
+      const misses = state.history.filter(step => step.mistakes);
+      const slow = state.history.filter(step => step.owner === 'you').sort((a,b) => b.seconds - a.seconds)[0];
+      if (misses.length) reviewSummary.textContent += '　ミスしたお題 ' + misses.map(row => row.number).join('・');
+      else if (slow) reviewSummary.textContent += '　最も時間をかけた数字は ' + slow.number + '（' + formatTime(slow.seconds) + '）';
     }
     const nextAnnouncement = playing ? `次の数字は${state.target}。${integer(state.completed)}個見つけました。ミス${integer(state.mistakes)}回。${stageGuidance}` : state.screen === 'finished' ? `${resultTitle.textContent} ${resultScore.textContent}` : state.screen === 'confirm' ? confirmTitle.textContent : '';
     if (nextAnnouncement !== announcement) { announcement = nextAnnouncement; live.textContent = announcement; }
@@ -849,7 +888,14 @@
   // Pyxel also listens for keypress and can cancel the browser's native
   // Enter activation. Keep the default action inside the modern UI intact.
   app.addEventListener('keypress', event => { event.stopPropagation(); });
+  // Holding Enter must not activate the next number, refill or replay button.
+  // Holding Escape must not both pause and resume the same round.
   app.addEventListener('keydown', event => {
+    if (event.repeat && (event.key === 'Enter' || event.key === 'Escape')) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     if (event.key === 'Escape') {
       // Toggle pause while playing; dismiss confirm without accepting quit/retry;
       // dismiss help via the same 「戻る」 path (parity shiritori help Esc / #16).
